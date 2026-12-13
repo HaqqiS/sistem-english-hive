@@ -62,7 +62,13 @@ interface DataTableProps<TData, TValue> {
 	 * "card": setiap baris dirender sebagai kartu tersendiri (rounded, border, shadow) —
 	 * dipakai khusus di halaman Detail Kelas supaya lebih nyaman dibaca & tidak nabrak di HP.
 	 */
-	variant?: "table" | "card";
+	variant?: "table" | "card" | "list";
+	/**
+	 * Pesan saat data kosong, hanya dipakai variant "list" (default: "Belum ada data.").
+	 * Variant "list" = daftar datar bersekat tanpa kartu/bayangan per baris, cocok di
+	 * dalam kartu bagian Detail Kelas. Variant "card" dan "table" TIDAK berubah.
+	 */
+	emptyMessage?: string;
 	/** Jumlah baris per halaman di awal. Default 50. */
 	defaultPageSize?: number;
 }
@@ -75,6 +81,7 @@ export function DataTable<TData, TValue>({
 	toolbar,
 	isLoading,
 	variant = "table",
+	emptyMessage,
 	defaultPageSize = 50,
 }: DataTableProps<TData, TValue>) {
 	const [rowSelection, setRowSelection] = React.useState({});
@@ -121,7 +128,9 @@ export function DataTable<TData, TValue>({
 
 	return (
 		<div className="w-full flex-col justify-start gap-6">
-			<div className="flex items-center justify-between py-4">
+			<div
+				className={`flex items-center justify-between ${variant === "list" ? "gap-2 pb-3" : "py-4"}`}
+			>
 				<div className="sr-only">Search</div>
 				{/* TOOLBAR */}
 				{toolbar && <div className="flex-1">{toolbar(table)}</div>}
@@ -130,10 +139,20 @@ export function DataTable<TData, TValue>({
 				<div className="flex items-center gap-2">
 					<DropdownMenu>
 						<DropdownMenuTrigger asChild>
-							<Button variant="outline" size="sm">
+							<Button
+								variant={variant === "list" ? "ghost" : "outline"}
+								size="sm"
+								className={
+									variant === "list" ? "text-muted-foreground" : undefined
+								}
+							>
 								<LayoutIcon />
-								<span className="hidden lg:inline">Customize Columns</span>
-								<span className="lg:hidden">Columns</span>
+								<span className="hidden lg:inline">
+									{variant === "list" ? "Atur kolom" : "Customize Columns"}
+								</span>
+								<span className="lg:hidden">
+									{variant === "list" ? "Kolom" : "Columns"}
+								</span>
 								<ChevronDown />
 							</Button>
 						</DropdownMenuTrigger>
@@ -164,7 +183,84 @@ export function DataTable<TData, TValue>({
 				</div>
 			</div>
 
-			{variant === "card" ? (
+			{variant === "list" ? (
+				/* ── Daftar datar bersekat — Detail Kelas (Murid & Guru) ───────────── */
+				<div className="relative overflow-hidden rounded-lg border">
+					{isLoading && (
+						<div className="bg-background/50 absolute inset-0 z-10 flex items-center justify-center backdrop-blur-[1px]">
+							<div className="bg-background/80 flex items-center gap-2 rounded-full border px-4 py-2 shadow-sm">
+								<Loader2 className="text-primary h-4 w-4 animate-spin" />
+								<span className="text-muted-foreground text-xs font-medium">
+									Memuat data...
+								</span>
+							</div>
+						</div>
+					)}
+
+					{table.getHeaderGroups().map((headerGroup) => (
+						<div
+							key={headerGroup.id}
+							className="bg-muted/40 text-muted-foreground hidden gap-3 border-b px-4 py-2 text-xs font-medium tracking-wide uppercase md:flex"
+						>
+							{headerGroup.headers.map((header) => {
+								const isNarrow = ["select", "number", "actions"].includes(
+									header.column.id,
+								);
+								return (
+									<div
+										key={header.id}
+										className={isNarrow ? "w-10 shrink-0" : "min-w-0 flex-1"}
+									>
+										{header.isPlaceholder
+											? null
+											: flexRender(
+													header.column.columnDef.header,
+													header.getContext(),
+												)}
+									</div>
+								);
+							})}
+						</div>
+					))}
+
+					{table.getRowModel().rows?.length ? (
+						<div className="divide-y">
+							{table.getRowModel().rows.map((row) => (
+								<div
+									key={row.id}
+									data-state={row.getIsSelected() && "selected"}
+									className="hover:bg-muted/40 data-[state=selected]:bg-primary/5 flex min-w-0 max-w-full flex-col gap-2 px-4 py-3 transition-colors md:flex-row md:items-center md:gap-3"
+								>
+									{row.getVisibleCells().map((cell) => {
+										const isNarrow = ["select", "number", "actions"].includes(
+											cell.column.id,
+										);
+										return (
+											<div
+												key={cell.id}
+												className={
+													isNarrow
+														? "flex shrink-0 items-center md:w-10"
+														: "min-w-0 flex-1 overflow-hidden text-sm [&_button]:h-auto [&_button]:max-w-full [&>*]:min-w-0"
+												}
+											>
+												{flexRender(
+													cell.column.columnDef.cell,
+													cell.getContext(),
+												)}
+											</div>
+										);
+									})}
+								</div>
+							))}
+						</div>
+					) : (
+						<div className="text-muted-foreground px-4 py-10 text-center text-sm">
+							{emptyMessage ?? "Belum ada data."}
+						</div>
+					)}
+				</div>
+			) : variant === "card" ? (
 				/* ── Daftar baris bergaya CARD — khusus Detail Kelas ─────────────── */
 				<div className="relative">
 					{isLoading && (

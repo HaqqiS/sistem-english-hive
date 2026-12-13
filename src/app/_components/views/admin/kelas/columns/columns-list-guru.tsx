@@ -2,7 +2,6 @@
 
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowUpDown, EllipsisVertical } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
@@ -11,6 +10,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 import type { TypeHistoryGuruKelasByKelasId } from "@/types/historyGuruKelas.type";
 import { formatDateWITA } from "@/utils/dateUtils";
 
@@ -28,71 +28,61 @@ export const columns = ({
 	) => void;
 }): ColumnDef<TypeHistoryGuruKelasByKelasId>[] => [
 	{
-		id: "number",
-		header: "No",
-		cell: ({ row }) => (
-			<div className="text-muted-foreground text-center">{row.index + 1}</div>
-		),
-	},
-	{
-		accessorKey: "",
-		header: "Nama Guru",
-		cell: ({ row }) => (
-			<Button
-				variant="link"
-				className="text-foreground h-auto min-w-0 w-fit justify-start whitespace-normal break-words px-0 text-left text-base"
-				onClick={() => onEditClick(row.original)}
-			>
-				{row.original.guru.name}
-			</Button>
-		),
+		// Nama + peran dalam satu sel (dulu dua kolom terpisah)
+		id: "namaGuru",
+		header: "Guru",
+		cell: ({ row }) => {
+			const utama = row.original.peran === "UTAMA";
+			return (
+				<div className="min-w-0">
+					<Button
+						variant="link"
+						className="text-foreground h-auto min-w-0 w-fit justify-start px-0 text-left text-sm font-semibold whitespace-normal break-words"
+						onClick={() => onEditClick(row.original)}
+					>
+						{row.original.guru.name}
+					</Button>
+					<div className="text-muted-foreground mt-0.5 flex items-center gap-1.5 text-xs">
+						<span
+							aria-hidden="true"
+							className={cn(
+								"h-1.5 w-1.5 rounded-full",
+								utama ? "bg-primary" : "bg-amber-500",
+							)}
+						/>
+						{utama ? "Guru" : "Guru Asisting"}
+					</div>
+				</div>
+			);
+		},
 		enableHiding: false,
 	},
 
 	{
-		accessorKey: "peran",
-		header: "Peran",
+		// Tanggal mulai & selesai digabung menjadi satu kolom (dulu dua kolom berjudul panjang)
+		id: "masaPenugasan",
+		header: "Masa Penugasan",
 		cell: ({ row }) => {
-			const peran = row.original.peran;
+			const { mulaiPada, selesaiPada } = row.original;
 			return (
-				<Badge
-					variant="outline"
-					className={
-						peran === "UTAMA"
-							? "border-primary/30 bg-primary/10 text-primary font-medium"
-							: "border-amber-200 bg-amber-100 font-medium text-amber-700"
-					}
-				>
-					{peran === "UTAMA" ? "Guru" : "Guru Asisting"}
-				</Badge>
+				<div>
+					<div className="text-muted-foreground text-[11px] tracking-wide uppercase md:hidden">
+						Masa penugasan
+					</div>
+					<div className="text-sm">
+						{formatDateWITA(mulaiPada)}
+						<span className="text-muted-foreground mx-1.5">–</span>
+						{selesaiPada ? (
+							formatDateWITA(selesaiPada)
+						) : (
+							<span className="font-medium text-emerald-600 dark:text-emerald-400">
+								Masih bertugas
+							</span>
+						)}
+					</div>
+				</div>
 			);
 		},
-	},
-
-	{
-		accessorKey: "mulaiPada",
-		header: () => (
-			<div className="w-full text-center">Tanggal Mulai Penugasan</div>
-		),
-		cell: ({ row }) => (
-			<div className="text-center">
-				{formatDateWITA(row.original.mulaiPada)}
-			</div>
-		),
-	},
-
-	{
-		accessorKey: "selesaiPada",
-		header: () => (
-			<div className="w-full text-center">Tanggal Selesai Penugasan</div>
-		),
-		cell: ({ row }) => (
-			<div className="text-center">
-				{row.original.selesaiPada
-					? formatDateWITA(row.original.selesaiPada)
-					: " Masih Bertugas "}
-			</div>
-		),
 	},
 
 	{
@@ -101,21 +91,33 @@ export const columns = ({
 			<Button
 				variant="ghost"
 				onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-				className="pl-0 hover:bg-transparent"
+				className="h-auto px-0 text-xs font-medium tracking-wide uppercase hover:bg-transparent"
 			>
 				Status
-				<ArrowUpDown className="ml-2 h-4 w-4" />
+				<ArrowUpDown className="ml-1.5 h-3.5 w-3.5" />
 			</Button>
 		),
 		cell: ({ row }) => {
-			const status = row.original.statusGuru;
+			const aktif = row.original.statusGuru === "ACTIVE";
+			// Warna lembut: "Tidak Aktif" pada riwayat bukan peringatan, jadi tidak merah
 			return (
-				<Badge
-					variant={status === "ACTIVE" ? "default" : "destructive"}
-					className="text-center"
+				<span
+					className={cn(
+						"inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium",
+						aktif
+							? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+							: "bg-muted text-muted-foreground",
+					)}
 				>
-					{status === "ACTIVE" ? "Aktif" : "Tidak Aktif"}
-				</Badge>
+					<span
+						aria-hidden="true"
+						className={cn(
+							"h-1.5 w-1.5 rounded-full",
+							aktif ? "bg-emerald-500" : "bg-muted-foreground/50",
+						)}
+					/>
+					{aktif ? "Aktif" : "Tidak Aktif"}
+				</span>
 			);
 		},
 	},

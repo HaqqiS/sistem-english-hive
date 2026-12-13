@@ -157,7 +157,7 @@ export const jadwalKelasRouter = createTRPCRouter({
 							allowedCabangId: allowedCabangId ?? null,
 						});
 					},
-					{ timeout: 20000 },
+					{ timeout: 120000 },
 				);
 
 				return result;
@@ -659,7 +659,7 @@ export const jadwalKelasRouter = createTRPCRouter({
 							allowedCabangId: allowedCabangId ?? null,
 						});
 					},
-					{ timeout: 20000 },
+					{ timeout: 120000 },
 				);
 			} catch (error) {
 				if (error instanceof Prisma.PrismaClientKnownRequestError) {

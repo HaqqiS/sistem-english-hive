@@ -2,12 +2,11 @@
 
 import {
 	ArrowLeft,
-	CalendarClock,
-	CalendarDays,
 	Edit,
 	FileText,
-	History,
+	GraduationCap,
 	School,
+	Users,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -45,8 +44,10 @@ import EditGuruKelas from "../drawers/edit-guru-kelas";
 import EditMuridDetailKelas from "../drawers/edit-murid";
 import TambahGuruKelas from "../drawers/tambah-guru-kelas";
 import TambahMuridDetailKelas from "../drawers/tambah-murid";
+import { RiwayatLevelDetail } from "../riwayat-level-kelas";
+import { BagianDetail } from "./bagian-detail";
 import { BulkActivateDialog } from "./bulk-activate-dialog";
-import { ClassHistoryTimeline } from "./class-history-timeline";
+import { JadwalKelasBagian } from "./jadwal-kelas-bagian";
 
 // Label & warna badge untuk status kelas — dipakai di header detail kelas
 const statusKelasLabelMap: Record<string, string> = {
@@ -375,205 +376,125 @@ export default function DetailKelasClient() {
 				</div>
 			</div>
 
-			{/* --- KOLOM KIRI (UTAMA): Murid & Guru --- */}
-			<div className="space-y-8">
-				{/* HEADER & MURID */}
-				<div className="space-y-4">
-					<div className="flex flex-wrap items-center justify-between gap-3">
-						<div className="min-w-0">
-							<p className="text-muted-foreground text-sm">
-								Kelola siswa yang terdaftar di kelas ini.
-							</p>
-						</div>
-						<div className="flex shrink-0 flex-wrap items-center gap-2">
-							<TambahMuridDetailKelas kelasId={kelasId} />
-							<EditMuridDetailKelas />
-						</div>
-						<DeleteConfirmationDialog
-							isOpen={deletePendaftaranKelasDialogOpen}
-							onOpenChange={setDeletePendaftaranKelasDialogOpen}
-							title="Hapus Murid dari Kelas"
-							description={
-								<>
-									Yakin ingin menghapus murid{" "}
-									<span className="text-accent font-bold">
-										{selectedPendaftaranKelasToDelete?.namaMurid}
-									</span>{" "}
-									dari kelas ? Tindakan ini tidak dapat dibatalkan.
-								</>
-							}
-							onConfirm={handleConfirmDeletePendaftaranKelas}
-							isLoading={pendaftaranKelasMutations.delete.isPending}
-							confirmText="Hapus"
-							cancelText="Batal"
-						/>
-					</div>
-					<DataTable
-						data={dataByKelasId ?? []}
-						columns={columnsMurid}
-						variant="card"
-						toolbar={(table) => {
-							const selectedRows = table.getFilteredSelectedRowModel().rows;
-							// Hanya tampil jika ada murid yang dipilih dan statusnya WAITING_LIST (opsional filter)
-							// Saat ini kita aktifkan semua yang terpilih
-							if (selectedRows.length === 0) return null;
+			{/* --- RIWAYAT LEVEL: langsung terlihat; tidak tampil bila kelas belum pernah naik level --- */}
+			<RiwayatLevelDetail cohortId={dataById?.cohortId} kelasId={kelasId} />
 
-							const selectedIds = selectedRows.map((row) => row.original.id);
-							// Opsional: Cek apakah ada yang statusnya sudah AKTIF?
-							// const hasActive = selectedRows.some(r => r.original.status === 'AKTIF');
+			{/* --- MURID --- */}
+			<BagianDetail
+				ikon={Users}
+				judul="Murid"
+				deskripsi="Kelola siswa yang terdaftar di kelas ini."
+				jumlah={dataByKelasId?.length ?? 0}
+				aksi={
+					<>
+						<TambahMuridDetailKelas kelasId={kelasId} />
+						<EditMuridDetailKelas />
+					</>
+				}
+			>
+				<DataTable
+					data={dataByKelasId ?? []}
+					columns={columnsMurid}
+					variant="list"
+					emptyMessage="Belum ada murid di kelas ini."
+					toolbar={(table) => {
+						const selectedRows = table.getFilteredSelectedRowModel().rows;
+						// Hanya tampil jika ada murid yang dipilih dan statusnya WAITING_LIST (opsional filter)
+						// Saat ini kita aktifkan semua yang terpilih
+						if (selectedRows.length === 0) return null;
 
-							return (
-								<div className="flex items-center gap-2">
-									<BulkActivateDialog
-										selectedIds={selectedIds}
-										onSuccess={() => table.resetRowSelection()}
-									/>
-									<p className="text-muted-foreground text-sm">
-										{selectedRows.length} siswa terpilih
-									</p>
-								</div>
-							);
-						}}
-					/>
-				</div>
+						const selectedIds = selectedRows.map((row) => row.original.id);
+						// Opsional: Cek apakah ada yang statusnya sudah AKTIF?
+						// const hasActive = selectedRows.some(r => r.original.status === 'AKTIF');
 
-				{/* GURU */}
-				<div className="space-y-4">
-					<div className="flex flex-wrap items-center justify-between gap-3">
-						<div className="min-w-0">
-							<h1 className="truncate text-xl font-semibold">
-								Riwayat Guru Pengajar
-							</h1>
-							<p className="text-muted-foreground text-sm">
-								Daftar guru yang pernah atau sedang mengajar.
-							</p>
-						</div>
+						return (
+							<div className="flex items-center gap-2">
+								<BulkActivateDialog
+									selectedIds={selectedIds}
+									onSuccess={() => table.resetRowSelection()}
+								/>
+								<p className="text-muted-foreground text-sm">
+									{selectedRows.length} siswa terpilih
+								</p>
+							</div>
+						);
+					}}
+				/>
+				<DeleteConfirmationDialog
+					isOpen={deletePendaftaranKelasDialogOpen}
+					onOpenChange={setDeletePendaftaranKelasDialogOpen}
+					title="Hapus Murid dari Kelas"
+					description={
+						<>
+							Yakin ingin menghapus murid{" "}
+							<span className="text-accent font-bold">
+								{selectedPendaftaranKelasToDelete?.namaMurid}
+							</span>{" "}
+							dari kelas ? Tindakan ini tidak dapat dibatalkan.
+						</>
+					}
+					onConfirm={handleConfirmDeletePendaftaranKelas}
+					isLoading={pendaftaranKelasMutations.delete.isPending}
+					confirmText="Hapus"
+					cancelText="Batal"
+				/>
+			</BagianDetail>
 
-						<div className="flex flex-wrap gap-2">
-							<EditGuruKelas />
-							{loadingGuru ? (
-								<Skeleton className="h-9 w-32 rounded-md" />
-							) : (
-								<>
-									{/* Only show "Edit Active" if exactly one is active */}
-									{activeGuruHistories.length === 1 && (
-										<Button variant="outline" onClick={handleOpenEditDrawer}>
-											<Edit className="mr-2 h-4 w-4" />
-											Edit Guru Aktif
-										</Button>
-									)}
-									{/* Always allow adding more teachers (Double Guru support) */}
-									<TambahGuruKelas kelasId={kelasId} />
-								</>
-							)}
-							<DeleteConfirmationDialog
-								isOpen={deleteHistoryGuruKelasDialogOpen}
-								onOpenChange={setDeleteHistoryGuruKelasDialogOpen}
-								title="Hapus History Guru Kelas"
-								description={
-									<>
-										Yakin ingin menghapus History Guru{" "}
-										<span className="text-accent font-bold">
-											{selectedHistoryGuruKelasToDelete?.namaGuru}
-										</span>{" "}
-										dari kelas ? Tindakan ini tidak dapat dibatalkan.
-									</>
-								}
-								onConfirm={handleConfirmDeleteGuruKelas}
-								isLoading={historyGuruKelasMutations.delete.isPending}
-								confirmText="Hapus"
-								cancelText="Batal"
-							/>
-						</div>
-					</div>
-					<DataTable
-						data={dataGuruByKelasId ?? []}
-						columns={columnsGuru}
-						variant="card"
-					/>
-				</div>
-			</div>
-			{/* --- JADWAL KELAS: sekarang full-width, sejajar dengan Murid & Guru --- */}
-			<div className="bg-card text-card-foreground rounded-xl border shadow-sm">
-				<div className="flex flex-row items-center gap-3 space-y-0 p-6">
-					<div className="bg-primary/10 text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
-						<CalendarClock className="h-4 w-4" />
-					</div>
-					<div>
-						<h3 className="leading-none font-semibold tracking-tight">
-							Jadwal Kelas
-						</h3>
-						<p className="text-muted-foreground mt-1.5 text-sm">
-							Informasi hari, jam, dan ruang.
-						</p>
-					</div>
-				</div>
-				<div className="p-6 pt-0">
-					{dataById?.jadwalKelas && dataById.jadwalKelas.length > 0 ? (
-						<div className="grid gap-3">
-							{dataById.jadwalKelas.map((j) => {
-								let timeRange = "-";
-								if (j.jamSlotTetap) {
-									timeRange = `${j.jamSlotTetap.jamMulai} - ${j.jamSlotTetap.jamSelesai}`;
-								} else if (j.jamSlotCustom) {
-									timeRange = `${j.jamSlotCustom.jamMulai} - ${j.jamSlotCustom.jamSelesai}`;
-								}
-								return (
-									<div
-										key={j.id}
-										className="bg-muted/30 border-primary/30 flex flex-wrap items-center justify-between gap-2 rounded-md border border-l-4 p-3 text-sm"
-									>
-										<div className="flex min-w-0 items-center gap-2 font-medium">
-											<CalendarDays className="text-primary h-4 w-4 shrink-0" />
-											<span className="truncate">{j.hari}</span>
-										</div>
-										<div className="text-right">
-											<div className="text-foreground font-mono text-xs font-medium whitespace-nowrap">
-												{timeRange}
-											</div>
-											{j.ruang && (
-												<div className="text-muted-foreground max-w-[160px] truncate text-xs">
-													{j.ruang.namaRuang}
-												</div>
-											)}
-										</div>
-									</div>
-								);
-							})}
-						</div>
-					) : (
-						<p className="text-muted-foreground text-sm italic">
-							Belum ada jadwal diatur.
-						</p>
-					)}
-				</div>
-			</div>
+			{/* --- GURU --- */}
+			<BagianDetail
+				ikon={GraduationCap}
+				judul="Riwayat Guru Pengajar"
+				deskripsi="Daftar guru yang pernah atau sedang mengajar."
+				jumlah={dataGuruByKelasId?.length ?? 0}
+				aksi={
+					<>
+						<EditGuruKelas />
+						{loadingGuru ? (
+							<Skeleton className="h-9 w-32 rounded-md" />
+						) : (
+							<>
+								{/* Only show "Edit Active" if exactly one is active */}
+								{activeGuruHistories.length === 1 && (
+									<Button variant="outline" onClick={handleOpenEditDrawer}>
+										<Edit className="mr-2 h-4 w-4" />
+										Edit Guru Aktif
+									</Button>
+								)}
+								{/* Always allow adding more teachers (Double Guru support) */}
+								<TambahGuruKelas kelasId={kelasId} />
+							</>
+						)}
+					</>
+				}
+			>
+				<DataTable
+					data={dataGuruByKelasId ?? []}
+					columns={columnsGuru}
+					variant="list"
+					emptyMessage="Belum ada guru yang ditugaskan."
+				/>
+				<DeleteConfirmationDialog
+					isOpen={deleteHistoryGuruKelasDialogOpen}
+					onOpenChange={setDeleteHistoryGuruKelasDialogOpen}
+					title="Hapus History Guru Kelas"
+					description={
+						<>
+							Yakin ingin menghapus History Guru{" "}
+							<span className="text-accent font-bold">
+								{selectedHistoryGuruKelasToDelete?.namaGuru}
+							</span>{" "}
+							dari kelas ? Tindakan ini tidak dapat dibatalkan.
+						</>
+					}
+					onConfirm={handleConfirmDeleteGuruKelas}
+					isLoading={historyGuruKelasMutations.delete.isPending}
+					confirmText="Hapus"
+					cancelText="Batal"
+				/>
+			</BagianDetail>
 
-			<div className="bg-card text-card-foreground rounded-xl border shadow-sm">
-				<div className="flex flex-row items-center gap-3 space-y-0 p-6">
-					<div className="bg-primary/10 text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
-						<History className="h-4 w-4" />
-					</div>
-					<div>
-						<h3 className="leading-none font-semibold tracking-tight">
-							Perjalanan Kelas
-						</h3>
-						<p className="text-muted-foreground mt-1.5 text-sm">
-							Riwayat kenaikan tingkat.
-						</p>
-					</div>
-				</div>
-				<div className="p-6 pt-0">
-					{dataById?.cohortId ? (
-						<ClassHistoryTimeline
-							cohortId={dataById.cohortId}
-							currentKelasId={kelasId}
-						/>
-					) : (
-						<Skeleton className="h-32 w-full" />
-					)}
-				</div>
-			</div>
+			{/* --- JADWAL KELAS --- */}
+			<JadwalKelasBagian jadwal={dataById?.jadwalKelas} />
 		</div>
 	);
 }

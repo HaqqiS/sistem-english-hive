@@ -42,6 +42,7 @@ import { formatToWITA } from "@/utils/dateUtils";
 import { formatStatus, statusOrderBukuColorMap } from "@/utils/statusUtils";
 import { toRupiah } from "@/utils/toRupiah";
 import RingkasanTagihanKelas from "../../pembayaran/ringkasan-tagihan-kelas";
+import { RiwayatLevelKelas } from "../riwayat-level-kelas";
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 interface KelasListViewProps {
@@ -210,6 +211,14 @@ function KelasCard({
 
 					<AccordionContent className="bg-muted/5 border-t px-6 py-5 data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down">
 						<div className="flex flex-col gap-6">
+							{/* Riwayat level: langsung terlihat saat kartu dibuka (kosong bila belum pernah naik level) */}
+							<RiwayatLevelKelas
+								sebelumnya={kelas.riwayatLevel.sebelumnya}
+								berikutnya={kelas.riwayatLevel.berikutnya}
+								onNavigate={saveScrollPosition}
+								tampilkanPembayaran
+							/>
+
 							{/* Info Grid */}
 							<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 								<div className="flex flex-col gap-1 rounded-lg border p-3">

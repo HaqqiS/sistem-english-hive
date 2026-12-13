@@ -971,7 +971,7 @@ export const absenGuruRouter = createTRPCRouter({
 							absensiId: null,
 						};
 					},
-					{ timeout: 20000 },
+					{ timeout: 120000 },
 				); // Tambah timeout ke 20 detik karena create banyak tagihan dan data
 
 				return result;

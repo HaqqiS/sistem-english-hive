@@ -165,7 +165,7 @@ export const muridRouter = createTRPCRouter({
 						}),
 					]);
 				},
-				{ timeout: 20000 },
+				{ timeout: 120000 },
 			);
 
 			const pageCount = Math.ceil(total / pageSize);

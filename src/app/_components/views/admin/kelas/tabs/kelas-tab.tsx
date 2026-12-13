@@ -288,6 +288,10 @@ export default function KelasTab() {
 		}
 	};
 
+	// Kelas Level Up yang TIDAK punya level berjalan (yatim); normalnya kosong.
+
+	const adaLevelUp = (dataKelasLevelUp?.length ?? 0) > 0;
+
 	const isAnyLoading =
 		isLoadingKelasCount ||
 		isLoadingKelasWaiting ||
@@ -351,10 +355,11 @@ export default function KelasTab() {
 							<p className="text-muted-foreground text-sm">
 								{isLoadingKelasCount ? "..." : (dataKelasCount?.length ?? 0)}{" "}
 								Running {" • "}
-								{isLoadingKelasLevelUp
-									? "..."
-									: (dataKelasLevelUp?.length ?? 0)}{" "}
-								Level Up {" • "}
+								{adaLevelUp && (
+									<>
+										{dataKelasLevelUp?.length} Level Up {" • "}
+									</>
+								)}
 								{isLoadingKelasCompleted
 									? "..."
 									: (dataKelasCompleted?.length ?? 0)}{" "}
@@ -459,9 +464,13 @@ export default function KelasTab() {
 					<TabsTrigger value="running" className="flex-1 min-w-[100px]">
 						Running ({dataKelasCount?.length ?? 0})
 					</TabsTrigger>
-					<TabsTrigger value="level-up" className="flex-1 min-w-[100px]">
-						Level Up ({dataKelasLevelUp?.length ?? 0})
-					</TabsTrigger>
+					{/* Level berikutnya yang disiapkan kini tampil di dalam kartu kelas (Riwayat Level).
+					    Tab ini hanya muncul bila ada kelas Level Up yatim yang butuh perhatian. */}
+					{adaLevelUp && (
+						<TabsTrigger value="level-up" className="flex-1 min-w-[100px]">
+							Level Up ({dataKelasLevelUp?.length ?? 0})
+						</TabsTrigger>
+					)}
 					<TabsTrigger value="trial" className="flex-1 min-w-[100px]">
 						Trial ({dataKelasTrial?.length ?? 0})
 					</TabsTrigger>

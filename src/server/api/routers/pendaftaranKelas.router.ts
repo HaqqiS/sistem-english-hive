@@ -326,7 +326,7 @@ export const pendaftaranKelasRouter = createTRPCRouter({
 							jumlahSesiBerlalu,
 						});
 					},
-					{ timeout: 20000 },
+					{ timeout: 120000 },
 				);
 
 				return { success: true, count: muridIds.length };

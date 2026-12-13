@@ -13,6 +13,10 @@ import z from "zod";
 import { JUMLAH_PERTEMUAN_PER_BLOK } from "@/constants/pembayaran";
 import { syncStatusMuridBanyak } from "@/lib/sync-status-murid";
 import { UserRole } from "@/server/auth/type";
+import {
+	riwayatKohort,
+	terapkanKartuTerkini,
+} from "@/server/services/kartu-kelas.service";
 import { serverKelasSchema, upLevelKelasSchema } from "@/types/kelas.type";
 import dayjs from "@/utils/dateUtils";
 import { cabangProtectedProcedure, createTRPCRouter } from "../trpc";
@@ -205,20 +209,21 @@ export const kelasRouter = createTRPCRouter({
 				});
 			}
 
-			const history = await ctx.db.kelas.findMany({
-				where: { cohortId: input.cohortId },
-				orderBy: { level: "asc" }, // Urutkan dari level terendah
-				select: {
-					id: true,
-					kodeKelas: true,
-					level: true,
-					bulanTahunAjar: true,
-					_count: {
-						select: { pendaftaranKelases: true }, // Hitung jumlah murid historis
-					},
-				},
-			});
-			return history;
+			// Seluruh level dalam cohort ini, urut kronologis (bukan menurut nomor level,
+			// karena nomor level kembali ke 1 saat pindah ke program berikutnya).
+			const history = await riwayatKohort(ctx.db, input.cohortId);
+			return history.map((h) => ({
+				id: h.id,
+				kodeKelas: h.kodeKelas,
+				level: h.level,
+				namaJenis: h.namaJenis,
+				bulanTahunAjar: h.bulanTahunAjar,
+				statusKelas: h.statusKelas,
+				jumlahMurid: h.jumlahMurid,
+				jumlahSesi: h.jumlahSesi,
+				tanggalMulai: h.tanggalMulai,
+				tanggalSelesai: h.tanggalSelesai,
+			}));
 		}),
 
 	/**
@@ -702,7 +707,7 @@ export const kelasRouter = createTRPCRouter({
 
 						return deleted;
 					},
-					{ timeout: 20000 },
+					{ timeout: 120000 },
 				);
 				return kelas;
 			} catch (error) {
@@ -1008,12 +1013,17 @@ async function getKelasByStatus(
 		},
 	});
 
+	// Satu kelas = satu kartu: level lama yang sudah digantikan dan level berikutnya
+	// yang masih menunggu tidak menjadi kartu sendiri; keduanya tampil sebagai
+	// "riwayatLevel" di dalam kartu level yang sedang berjalan.
+	const kelasTerkini = await terapkanKartuTerkini(db, allKelasData);
+
 	// Filter sesiPertemuan < 24 dihapus — status (RUNNING/LEVEL_UP/COMPLETED) sudah
 	// menjadi sumber kebenaran. COMPLETED otomatis tidak muncul karena query filter by status.
 	// Total pembayaran per kelas (ditampilkan di kartu kelas tanpa membuka drawer).
 	// Aturan sama dengan ringkasan di drawer: SPP + Buku + Registrasi,
 	// "belum lunas" = semua tagihan yang statusnya bukan LUNAS.
-	const kelasIds = allKelasData.map((k) => k.id);
+	const kelasIds = kelasTerkini.map((k) => k.id);
 	const [sppList, tagihanList] =
 		kelasIds.length > 0
 			? await Promise.all([
@@ -1061,7 +1071,7 @@ async function getKelasByStatus(
 		if (t.kelasId) tambah(t.kelasId, t.jumlah, t.status === "LUNAS");
 	}
 
-	const kelasDenganRingkasan = allKelasData.map((k) => ({
+	const kelasDenganRingkasan = kelasTerkini.map((k) => ({
 		...k,
 		ringkasanPembayaran: ringkasanMap.get(k.id) ?? {
 			terbayar: 0,

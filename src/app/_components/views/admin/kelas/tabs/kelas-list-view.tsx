@@ -3,13 +3,11 @@
 import type { StatusOrderBuku } from "@prisma/client";
 import {
 	Album,
-	AlertCircle,
 	ArrowRight,
 	BookOpenCheck,
 	BookX,
 	CalendarClock,
 	CalendarDays,
-	CheckCircle2,
 	Clock,
 	Edit2,
 	EllipsisVertical,
@@ -42,7 +40,6 @@ import { formatToWITA } from "@/utils/dateUtils";
 import { formatStatus, statusOrderBukuColorMap } from "@/utils/statusUtils";
 import { toRupiah } from "@/utils/toRupiah";
 import RingkasanTagihanKelas from "../../pembayaran/ringkasan-tagihan-kelas";
-import { RiwayatLevelKelas } from "../riwayat-level-kelas";
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 interface KelasListViewProps {
@@ -185,40 +182,11 @@ function KelasCard({
 									</div>
 								)}
 							</div>
-
-							{/* Ringkasan pembayaran kelas (terlihat tanpa membuka drawer) */}
-							{kelas.ringkasanPembayaran.jumlahTagihan > 0 && (
-								<div className="flex flex-wrap items-center gap-2 text-xs">
-									<span className="inline-flex items-center gap-1.5 rounded-md bg-green-100 px-2.5 py-1 font-medium text-green-700 dark:bg-green-950/50 dark:text-green-300">
-										<CheckCircle2 className="h-3.5 w-3.5" />
-										Terbayar {toRupiah(kelas.ringkasanPembayaran.terbayar)}
-									</span>
-									{kelas.ringkasanPembayaran.belumLunas > 0 ? (
-										<span className="inline-flex items-center gap-1.5 rounded-md bg-red-100 px-2.5 py-1 font-medium text-red-700 dark:bg-red-950/50 dark:text-red-300">
-											<AlertCircle className="h-3.5 w-3.5" />
-											Belum lunas{" "}
-											{toRupiah(kelas.ringkasanPembayaran.belumLunas)}
-										</span>
-									) : (
-										<span className="text-muted-foreground">
-											Semua tagihan lunas
-										</span>
-									)}
-								</div>
-							)}
 						</div>
 					</AccordionTrigger>
 
 					<AccordionContent className="bg-muted/5 border-t px-6 py-5 data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down">
 						<div className="flex flex-col gap-6">
-							{/* Riwayat level: langsung terlihat saat kartu dibuka (kosong bila belum pernah naik level) */}
-							<RiwayatLevelKelas
-								sebelumnya={kelas.riwayatLevel.sebelumnya}
-								berikutnya={kelas.riwayatLevel.berikutnya}
-								onNavigate={saveScrollPosition}
-								tampilkanPembayaran
-							/>
-
 							{/* Info Grid */}
 							<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 								<div className="flex flex-col gap-1 rounded-lg border p-3">

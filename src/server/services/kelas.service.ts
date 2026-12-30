@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import {
+	StatusAbsenMurid,
 	StatusKelas,
 	StatusPembayaran,
 	StatusPendaftaran,
@@ -7,6 +8,7 @@ import {
 import { TRPCError } from "@trpc/server";
 import { BATAS_SESI, JUMLAH_PERTEMUAN_PER_BLOK } from "@/constants/pembayaran";
 import dayjs, { formatToWITA, TIMEZONE_BISNIS } from "@/utils/dateUtils";
+import { processAutoBilling } from "./pembayaran.service";
 import { syncMuridStatus } from "./pendaftaran.service";
 
 // Tipe untuk Transaksi Prisma (agar bisa dipakai di dalam tx)
@@ -134,7 +136,7 @@ export const handleAutoLevelUp = async ({
 				guruId: pg.guruId,
 				statusGuru: "ACTIVE",
 				peran: pg.peran,
-				// mulaiPada will be set on handleClassCompletion
+				// mulaiPada diisi saat admin mengaktifkan kelas ini (LEVEL_UP → RUNNING)
 			})),
 		});
 	}
@@ -188,6 +190,7 @@ export const handleAutoLevelUp = async ({
 					pendaftaranKelasId: newReg.id,
 					pembayaranKe: 1,
 					jumlahBayar: totalTagihan,
+					jumlahPertemuan: JUMLAH_PERTEMUAN_PER_BLOK,
 					tanggalJatuhTempo: estimasiMulai,
 					statusBayar: StatusPembayaran.PENDING,
 					note: "Auto-Generate Level Up (Menunggu Konfirmasi)",
@@ -207,6 +210,11 @@ export const handleAutoLevelUp = async ({
 
 /**
  * Menangani penutupan kelas lama (Trigger di Sesi 24)
+ *
+ * Hanya kelas yang sudah mencapai batas sesi yang ditutup. Kelas level
+ * berikutnya (status LEVEL_UP, dibuat otomatis di sesi 20) TIDAK diubah:
+ * kapan ia resmi menjadi RUNNING dan penggantian nama/kodenya adalah
+ * keputusan admin (lewat "Edit Data Kelas").
  */
 export const handleClassCompletion = async (
 	tx: PrismaTx,
@@ -247,44 +255,12 @@ export const handleClassCompletion = async (
 			},
 		});
 
-		// Update Status Kelas Jadi COMPLETED, dan kelas baru jadi RUNNING
-		const kelasLama = await tx.kelas.update({
+		// Update Status Kelas Jadi COMPLETED.
+		// Kelas level berikutnya dibiarkan LEVEL_UP sampai admin mengaktifkannya.
+		await tx.kelas.update({
 			where: { id: kelasId },
 			data: { statusKelas: "COMPLETED" },
-			select: { cohortId: true, level: true },
 		});
-
-		await tx.kelas.updateMany({
-			where: {
-				cohortId: kelasLama.cohortId,
-				level: { gt: kelasLama.level },
-				statusKelas: "LEVEL_UP",
-			},
-			data: { statusKelas: "RUNNING" },
-		});
-
-		// Set mulaiPada Guru untuk kelas yang baru RUNNING
-		const newRunningClasses = await tx.kelas.findMany({
-			where: {
-				cohortId: kelasLama.cohortId,
-				level: { gt: kelasLama.level },
-				statusKelas: "RUNNING",
-			},
-			select: { id: true },
-		});
-
-		if (newRunningClasses.length > 0) {
-			await tx.historyGuruKelas.updateMany({
-				where: {
-					kelasId: { in: newRunningClasses.map((k) => k.id) },
-					statusGuru: "ACTIVE",
-					mulaiPada: null, // Hanya update yang belum diset
-				},
-				data: {
-					mulaiPada: dayjs().add(1, "day").format("YYYY-MM-DD"),
-				},
-			});
-		}
 
 		return true; // Selesai
 	}
@@ -418,3 +394,103 @@ export const belumMulaiKelas = (
 	tanggalSesi: Date,
 ): boolean =>
 	!!tanggalMulai && tanggalMulai > formatToWITA(tanggalSesi, "YYYY-MM-DD");
+
+/**
+ * Mengisi absensi murid default untuk sebuah sesi, lalu menjalankan tagihan otomatis.
+ *
+ * Dipakai SAMA oleh guru ("Mulai Sesi") dan admin (tambah sesi / absensi manual)
+ * supaya mekanisme sistem identik siapa pun yang membuat sesi:
+ * - Murid AKTIF/TRIAL  → ALPA (default) + hitung tagihan otomatis
+ * - Murid OFF_SEMENTARA → OFF_SEMENTARA (tidak ditagih)
+ * - Murid yang tanggal masuk kelasnya belum tercapai pada tanggal sesi dilewati
+ */
+export const isiAbsensiMuridDefault = async (
+	tx: PrismaTx,
+	params: { sesiId: string; kelasId: string; tanggalWaktu: Date },
+) => {
+	const { sesiId, kelasId, tanggalWaktu } = params;
+
+	const semuaMuridKelas = await tx.pendaftaranKelas.findMany({
+		where: {
+			kelasId,
+			status: {
+				in: [
+					StatusPendaftaran.AKTIF,
+					StatusPendaftaran.TRIAL,
+					StatusPendaftaran.OFF_SEMENTARA,
+				],
+			},
+		},
+		select: {
+			id: true,
+			muridId: true,
+			status: true,
+			tanggalMulai: true,
+		},
+	});
+
+	// Siswa yang tanggal masuk kelasnya belum tercapai tidak dibuatkan
+	// absensi (ALPA/OFF) dan tidak ikut ditagih otomatis.
+	const muridSudahMulai = semuaMuridKelas.filter(
+		(m) => !belumMulaiKelas(m.tanggalMulai, tanggalWaktu),
+	);
+
+	const muridAktif = muridSudahMulai.filter(
+		(m) =>
+			m.status === StatusPendaftaran.AKTIF ||
+			m.status === StatusPendaftaran.TRIAL,
+	);
+	const muridOffSementara = muridSudahMulai.filter(
+		(m) => m.status === StatusPendaftaran.OFF_SEMENTARA,
+	);
+
+	if (muridAktif.length > 0) {
+		await tx.absensiMurid.createMany({
+			data: muridAktif.map((m) => ({
+				muridId: m.muridId,
+				sesiPertemuanKelasId: sesiId,
+				status: StatusAbsenMurid.ALPA,
+			})),
+		});
+
+		// Kalkulasi tagihan hanya untuk murid AKTIF/TRIAL
+		await Promise.all(
+			muridAktif.map((m) => processAutoBilling(tx, m.id, kelasId)),
+		);
+	}
+
+	// Absensi OFF_SEMENTARA (read-only, tidak memicu tagihan)
+	if (muridOffSementara.length > 0) {
+		await tx.absensiMurid.createMany({
+			data: muridOffSementara.map((m) => ({
+				muridId: m.muridId,
+				sesiPertemuanKelasId: sesiId,
+				status: StatusAbsenMurid.OFF_SEMENTARA,
+			})),
+		});
+	}
+};
+
+/**
+ * Menandai absensi sebuah sesi selesai, lalu menjalankan pengecekan batas sesi:
+ * di sesi ke-24 kelas lama ditutup (handleClassCompletion).
+ *
+ * Dipanggil guru lewat tombol "Selesaikan Absensi", dan otomatis untuk sesi yang
+ * dibuat manual oleh admin (admin tidak punya langkah "selesaikan" terpisah).
+ * Mengembalikan true bila kelas sudah mencapai batas sesi.
+ */
+export const selesaikanSesiPertemuan = async (
+	tx: PrismaTx,
+	params: { sesiId: string; kelasId: string },
+) => {
+	await tx.sesiPertemuanKelas.update({
+		where: { id: params.sesiId },
+		data: { isSelesaiAbsen: true },
+	});
+
+	const totalSesi = await tx.sesiPertemuanKelas.count({
+		where: { kelasId: params.kelasId },
+	});
+
+	return handleClassCompletion(tx, params.kelasId, totalSesi);
+};

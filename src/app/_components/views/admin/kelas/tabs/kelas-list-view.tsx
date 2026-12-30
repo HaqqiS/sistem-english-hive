@@ -13,7 +13,6 @@ import {
 	EllipsisVertical,
 	GraduationCap,
 	Trash,
-	TrendingUp,
 	User,
 } from "lucide-react";
 import Link from "next/link";
@@ -47,7 +46,6 @@ interface KelasListViewProps {
 	isLoading: boolean;
 	onEditKelas: (item: TypeKelasWithSesiPertemuanCount) => void;
 	onEditGuruKelas: (item: TypeKelasWithSesiPertemuanCount) => void;
-	onUpLevel: (item: TypeKelasWithSesiPertemuanCount) => void;
 	onDelete: (item: TypeKelasWithSesiPertemuanCount) => void;
 	emptyMessage?: string;
 }
@@ -94,13 +92,11 @@ function KelasCard({
 	kelas,
 	onEditKelas,
 	onEditGuruKelas,
-	onUpLevel,
 	onDelete,
 }: {
 	kelas: TypeKelasWithSesiPertemuanCount;
 	onEditKelas: (item: TypeKelasWithSesiPertemuanCount) => void;
 	onEditGuruKelas: (item: TypeKelasWithSesiPertemuanCount) => void;
-	onUpLevel: (item: TypeKelasWithSesiPertemuanCount) => void;
 	onDelete: (item: TypeKelasWithSesiPertemuanCount) => void;
 }) {
 	const guruAktif =
@@ -277,11 +273,6 @@ function KelasCard({
 											Ganti Pengajar
 										</DropdownMenuItem>
 										<DropdownMenuSeparator />
-										<DropdownMenuItem onClick={() => onUpLevel(kelas)}>
-											<TrendingUp className="mr-2 h-4 w-4" />
-											Naik Level (Up Level)
-										</DropdownMenuItem>
-										<DropdownMenuSeparator />
 										<DropdownMenuItem
 											variant="destructive"
 											onClick={() => onDelete(kelas)}
@@ -324,7 +315,6 @@ export function KelasListView({
 	isLoading,
 	onEditKelas,
 	onEditGuruKelas,
-	onUpLevel,
 	onDelete,
 	emptyMessage = "Belum ada kelas.",
 }: KelasListViewProps) {
@@ -381,7 +371,6 @@ export function KelasListView({
 	const cardProps = {
 		onEditKelas,
 		onEditGuruKelas,
-		onUpLevel,
 		onDelete,
 	};
 

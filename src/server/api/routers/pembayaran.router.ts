@@ -333,6 +333,7 @@ export const pembayaranRouter = createTRPCRouter({
 				select: {
 					pembayaranKe: true,
 					jumlahBayar: true,
+					jumlahPertemuan: true,
 					tanggalJatuhTempo: true,
 					tanggalBayar: true,
 					metodeBayar: true,
@@ -463,6 +464,14 @@ export const pembayaranRouter = createTRPCRouter({
 				});
 			}
 
+			// Jumlah pertemuan WAJIB diisi admin saat melunasi (tidak dihitung otomatis)
+			if (sedangMelunasi && input.jumlahPertemuan === undefined) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: "Jumlah pertemuan harus diisi saat melunasi pembayaran.",
+				});
+			}
+
 			const diskonEfektif = input.diskon ?? existingPayment.diskon;
 			if (
 				input.statusBayar === StatusPembayaran.LUNAS &&
@@ -482,6 +491,12 @@ export const pembayaranRouter = createTRPCRouter({
 					statusBayar: input.statusBayar,
 					tanggalJatuhTempo: input.tanggalJatuhTempo,
 				};
+
+				// Hanya timpa jika dikirim, supaya edit nominal/tanggal tidak
+				// menghapus jumlah pertemuan yang sudah ditetapkan admin.
+				if (input.jumlahPertemuan !== undefined) {
+					updateData.jumlahPertemuan = input.jumlahPertemuan;
+				}
 
 				// Logic: Handling Status Changes
 				if (input.statusBayar === StatusPembayaran.LUNAS) {
@@ -588,6 +603,14 @@ export const pembayaranRouter = createTRPCRouter({
 				});
 			}
 
+			// Pembayaran manual langsung LUNAS → admin wajib menentukan jumlah pertemuan
+			if (input.jumlahPertemuan === undefined) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: "Jumlah pertemuan harus diisi.",
+				});
+			}
+
 			const tanggalTransaksi = input.tanggalBayar ?? new Date();
 			const diskon = input.diskon ?? 0;
 
@@ -612,6 +635,7 @@ export const pembayaranRouter = createTRPCRouter({
 					data: {
 						pendaftaranKelasId: input.pendaftaranKelasId,
 						jumlahBayar: input.jumlahBayar,
+						jumlahPertemuan: input.jumlahPertemuan,
 						tanggalJatuhTempo: tanggalTransaksi,
 						tanggalBayar: tanggalTransaksi,
 						pembayaranKe: urutan,
@@ -858,6 +882,7 @@ export const pembayaranRouter = createTRPCRouter({
 					id: string;
 					label: string;
 					jumlahBayar: number;
+					jumlahPertemuan: number | null;
 					statusBayar: StatusPembayaran;
 					tanggalJatuhTempo: Date;
 					tanggalBayar: Date | null;
@@ -924,6 +949,7 @@ export const pembayaranRouter = createTRPCRouter({
 					id: p.id,
 					label: `SPP Ke-${p.pembayaranKe}`,
 					jumlahBayar: p.jumlahBayar,
+					jumlahPertemuan: p.jumlahPertemuan,
 					statusBayar: p.statusBayar,
 					tanggalJatuhTempo: p.tanggalJatuhTempo,
 					tanggalBayar: p.tanggalBayar,

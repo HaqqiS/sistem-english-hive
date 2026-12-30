@@ -126,6 +126,7 @@ describe("calculateSisaPertemuan (Hybrid Billing Logic)", () => {
 					pendaftaranKelasId: MOCK_PENDAFTARAN_ID,
 					pembayaranKe: i,
 					jumlahBayar: 8 * HARGA_PER_SESI, // Asumsi bayar per blok penuh
+					jumlahPertemuan: 8, // Diisi admin saat melunasi satu blok
 					statusBayar: "LUNAS",
 					// fields lain yg mandatory di Prisma Type tapi gak dipake logic:
 					tanggalJatuhTempo: new Date(),
@@ -657,5 +658,292 @@ describe("calculateSisaPertemuan — nextBillAmount (8 Case Billing)", () => {
 		expect(result.needNewBill).toBe(false);
 		expect(result.nextBillAmount).toBe(0);
 		expect(result.sisaPertemuan).toBe(999); // Unlimited
+	});
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Jumlah pertemuan diisi ADMIN saat melunasi (bukan dihitung dari harga kelas)
+// ─────────────────────────────────────────────────────────────────────────────
+describe("calculateSisaPertemuan — jumlah pertemuan diisi admin", () => {
+	const HARGA = 100_000; // harga kelas per pertemuan
+
+	const mockDb = {
+		pendaftaranKelas: { findUnique: vi.fn() },
+		pembayaran: { findMany: vi.fn() },
+		absensiMurid: { count: vi.fn() },
+		sesiPertemuanKelas: { count: vi.fn() },
+	} as unknown as PrismaClient;
+
+	type Bill = {
+		pembayaranKe: number;
+		jumlahBayar: number;
+		jumlahPertemuan: number | null;
+		statusBayar: "LUNAS" | "BELUM_LUNAS" | "PENDING";
+	};
+
+	const setup = (bills: Bill[], terpakai: number, sesiBerlalu = 0) => {
+		vi.mocked(mockDb.pendaftaranKelas.findUnique).mockResolvedValue({
+			id: "p-1",
+			kelasId: "k-1",
+			muridId: "m-1",
+			status: "AKTIF",
+			Kelas: { id: "k-1", kodeKelas: "KLS", hargaKelas: HARGA },
+			murid: { id: "m-1", namaLengkap: "Budi" },
+		} as never);
+
+		// Query pertama = tagihan LUNAS, kedua = semua tagihan
+		vi.mocked(mockDb.pembayaran.findMany)
+			.mockResolvedValueOnce(
+				bills.filter((b) => b.statusBayar === "LUNAS") as never,
+			)
+			.mockResolvedValueOnce(bills as never);
+		vi.mocked(mockDb.absensiMurid.count).mockResolvedValue(terpakai);
+		vi.mocked(mockDb.sesiPertemuanKelas.count).mockResolvedValue(sesiBerlalu);
+	};
+
+	it("kuota = angka yang diisi admin, bukan nominal / harga kelas", async () => {
+		vi.clearAllMocks();
+		// Bayar 800.000 (harga 100.000 → rumus lama = 8), tapi admin menetapkan 10
+		setup(
+			[
+				{
+					pembayaranKe: 1,
+					jumlahBayar: 800_000,
+					jumlahPertemuan: 10,
+					statusBayar: "LUNAS",
+				},
+			],
+			0,
+		);
+
+		const result = await calculateSisaPertemuan(mockDb, "p-1");
+
+		expect(result.totalKuotaSesi).toBe(10);
+		expect(result.sisaPertemuan).toBe(10);
+	});
+
+	it("nominal lebih kecil dari harga tetap bisa mendapat pertemuan sesuai input admin", async () => {
+		vi.clearAllMocks();
+		// Bayar 300.000 (rumus lama = 3), admin tetapkan 8 (mis. paket promo)
+		setup(
+			[
+				{
+					pembayaranKe: 1,
+					jumlahBayar: 300_000,
+					jumlahPertemuan: 8,
+					statusBayar: "LUNAS",
+				},
+			],
+			0,
+		);
+
+		const result = await calculateSisaPertemuan(mockDb, "p-1");
+
+		expect(result.totalKuotaSesi).toBe(8);
+	});
+
+	it("pertemuan berkurang hanya sesuai absensi guru (HADIR/ALPA)", async () => {
+		vi.clearAllMocks();
+		setup(
+			[
+				{
+					pembayaranKe: 1,
+					jumlahBayar: 800_000,
+					jumlahPertemuan: 8,
+					statusBayar: "LUNAS",
+				},
+			],
+			3, // 3 sesi sudah diabsen
+		);
+
+		const result = await calculateSisaPertemuan(mockDb, "p-1");
+
+		expect(result.totalTerpakai).toBe(3);
+		expect(result.sisaPertemuan).toBe(5);
+	});
+
+	it("kuota dari beberapa pembayaran LUNAS dijumlahkan; belum lunas tidak dihitung", async () => {
+		vi.clearAllMocks();
+		setup(
+			[
+				{
+					pembayaranKe: 1,
+					jumlahBayar: 800_000,
+					jumlahPertemuan: 8,
+					statusBayar: "LUNAS",
+				},
+				{
+					pembayaranKe: 2,
+					jumlahBayar: 400_000,
+					jumlahPertemuan: 4,
+					statusBayar: "LUNAS",
+				},
+				{
+					pembayaranKe: 3,
+					jumlahBayar: 800_000,
+					jumlahPertemuan: 8,
+					statusBayar: "BELUM_LUNAS",
+				},
+			],
+			2,
+		);
+
+		const result = await calculateSisaPertemuan(mockDb, "p-1");
+
+		expect(result.totalKuotaSesi).toBe(12); // 8 + 4, tagihan ke-3 belum lunas
+		expect(result.sisaPertemuan).toBe(10);
+	});
+
+	it("tagihan belum lunas dihitung sebagai potensi saldo (mencegah tagihan ganda)", async () => {
+		vi.clearAllMocks();
+		// Kuota lunas 8, terpakai 6 → sisa 2. Sudah ada tagihan ke-2 (8 sesi) belum lunas.
+		// Potensi sisa = 8 + 8 - 6 = 10 → tidak perlu tagihan baru.
+		setup(
+			[
+				{
+					pembayaranKe: 1,
+					jumlahBayar: 800_000,
+					jumlahPertemuan: 8,
+					statusBayar: "LUNAS",
+				},
+				{
+					pembayaranKe: 2,
+					jumlahBayar: 800_000,
+					jumlahPertemuan: 8,
+					statusBayar: "BELUM_LUNAS",
+				},
+			],
+			6,
+			0, // sesi kelas belum memicu sinkronisasi jadwal
+		);
+
+		const result = await calculateSisaPertemuan(mockDb, "p-1");
+
+		expect(result.sisaPertemuan).toBe(2);
+		expect(result.needNewBill).toBe(false);
+	});
+
+	it("tagihan belum lunas tanpa angka dianggap 1 blok (8 pertemuan)", async () => {
+		vi.clearAllMocks();
+		setup(
+			[
+				{
+					pembayaranKe: 1,
+					jumlahBayar: 800_000,
+					jumlahPertemuan: 8,
+					statusBayar: "LUNAS",
+				},
+				{
+					pembayaranKe: 2,
+					jumlahBayar: 800_000,
+					jumlahPertemuan: null,
+					statusBayar: "BELUM_LUNAS",
+				},
+			],
+			6,
+		);
+
+		const result = await calculateSisaPertemuan(mockDb, "p-1");
+
+		expect(result.needNewBill).toBe(false); // 8 + 8 - 6 = 10 > 2
+	});
+
+	it("perubahan harga kelas tidak mengubah kuota yang sudah ditetapkan", async () => {
+		vi.clearAllMocks();
+		setup(
+			[
+				{
+					pembayaranKe: 1,
+					jumlahBayar: 800_000,
+					jumlahPertemuan: 8,
+					statusBayar: "LUNAS",
+				},
+			],
+			0,
+		);
+		const sebelum = await calculateSisaPertemuan(mockDb, "p-1");
+
+		// Harga kelas naik menjadi 250.000 → kuota tetap 8
+		setup(
+			[
+				{
+					pembayaranKe: 1,
+					jumlahBayar: 800_000,
+					jumlahPertemuan: 8,
+					statusBayar: "LUNAS",
+				},
+			],
+			0,
+		);
+		vi.mocked(mockDb.pendaftaranKelas.findUnique).mockResolvedValue({
+			id: "p-1",
+			kelasId: "k-1",
+			muridId: "m-1",
+			status: "AKTIF",
+			Kelas: { id: "k-1", kodeKelas: "KLS", hargaKelas: 250_000 },
+			murid: { id: "m-1", namaLengkap: "Budi" },
+		} as never);
+		const sesudah = await calculateSisaPertemuan(mockDb, "p-1");
+
+		expect(sebelum.totalKuotaSesi).toBe(8);
+		expect(sesudah.totalKuotaSesi).toBe(8);
+	});
+
+	it("pembayaran lunas data lama tanpa angka memakai rumus lama (pengaman)", async () => {
+		vi.clearAllMocks();
+		setup(
+			[
+				{
+					pembayaranKe: 1,
+					jumlahBayar: 800_000,
+					jumlahPertemuan: null,
+					statusBayar: "LUNAS",
+				},
+			],
+			0,
+		);
+
+		const result = await calculateSisaPertemuan(mockDb, "p-1");
+
+		expect(result.totalKuotaSesi).toBe(8); // floor(800.000 / 100.000)
+	});
+});
+
+describe("generateTagihan — saran jumlah pertemuan", () => {
+	const mockDb = {
+		pembayaran: { findFirst: vi.fn(), create: vi.fn() },
+	} as unknown as PrismaClient;
+
+	it("default 8 pertemuan (1 blok) bila tidak ditentukan", async () => {
+		vi.clearAllMocks();
+		vi.mocked(mockDb.pembayaran.findFirst).mockResolvedValue(null);
+		await generateTagihan(mockDb, {
+			pendaftaranId: "p-1",
+			pembayaranKe: 1,
+			jumlahBayar: 800_000,
+			jatuhTempo: new Date(),
+			note: "x",
+		});
+
+		expect(mockDb.pembayaran.create).toHaveBeenCalledWith({
+			data: expect.objectContaining({ jumlahPertemuan: 8 }),
+		});
+	});
+
+	it("memakai jumlah pertemuan yang diberikan (mis. late joiner)", async () => {
+		vi.clearAllMocks();
+		vi.mocked(mockDb.pembayaran.findFirst).mockResolvedValue(null);
+		await generateTagihan(mockDb, {
+			pendaftaranId: "p-1",
+			pembayaranKe: 2,
+			jumlahBayar: 1_000_000,
+			jumlahPertemuan: 10,
+			jatuhTempo: new Date(),
+			note: "x",
+		});
+
+		expect(mockDb.pembayaran.create).toHaveBeenCalledWith({
+			data: expect.objectContaining({ jumlahPertemuan: 10 }),
+		});
 	});
 });

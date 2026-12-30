@@ -12,11 +12,10 @@ import { UserRole } from "@/server/auth/type";
 import { getBlokirJadwal } from "@/server/services/blokir-absensi.service";
 import { getPeriodeGaji } from "@/server/services/gaji.service";
 import {
-	belumMulaiKelas,
 	createSesiPertemuanCore,
-	handleAutoLevelUp,
+	isiAbsensiMuridDefault,
+	selesaikanSesiPertemuan,
 } from "@/server/services/kelas.service";
-import { processAutoBilling } from "@/server/services/pembayaran.service";
 import {
 	buatKodePenggantian,
 	verifikasiKodePenggantian,
@@ -900,71 +899,13 @@ export const absenGuruRouter = createTRPCRouter({
 							},
 						});
 
-						// 4c. Buat AbsensiMurid untuk murid yang AKTIF/TRIAL/OFF_SEMENTARA di kelas ini
-						// Pisah menjadi 2 grup:
-						// - AKTIF & TRIAL → status ALPA (default) + trigger billing
-						// - OFF_SEMENTARA  → status OFF_SEMENTARA (no billing, read-only)
-						const semuaMuridKelas = await tx.pendaftaranKelas.findMany({
-							where: {
-								kelasId: jadwal.kelasId,
-								status: {
-									in: [
-										StatusPendaftaran.AKTIF,
-										StatusPendaftaran.TRIAL,
-										StatusPendaftaran.OFF_SEMENTARA,
-									],
-								},
-							},
-							select: {
-								id: true,
-								muridId: true,
-								status: true,
-								tanggalMulai: true,
-							},
+						// 4c. Absensi murid default (ALPA / OFF_SEMENTARA) + tagihan otomatis.
+						// Logika yang sama dipakai admin saat menambah sesi manual.
+						await isiAbsensiMuridDefault(tx, {
+							sesiId: newSesi.id,
+							kelasId: jadwal.kelasId,
+							tanggalWaktu: tanggalWaktuSesi,
 						});
-
-						// Siswa yang tanggal masuk kelasnya belum tercapai tidak dibuatkan
-						// absensi (ALPA/OFF) dan tidak ikut ditagih otomatis.
-						const muridSudahMulai = semuaMuridKelas.filter(
-							(m) => !belumMulaiKelas(m.tanggalMulai, tanggalWaktuSesi),
-						);
-
-						const muridAktif = muridSudahMulai.filter(
-							(m) =>
-								m.status === StatusPendaftaran.AKTIF ||
-								m.status === StatusPendaftaran.TRIAL,
-						);
-						const muridOffSementara = muridSudahMulai.filter(
-							(m) => m.status === StatusPendaftaran.OFF_SEMENTARA,
-						);
-
-						if (muridAktif.length > 0) {
-							await tx.absensiMurid.createMany({
-								data: muridAktif.map((m) => ({
-									muridId: m.muridId,
-									sesiPertemuanKelasId: newSesi.id,
-									status: StatusAbsenMurid.ALPA,
-								})),
-							});
-
-							// Kalkulasi Tagihan hanya untuk murid AKTIF/TRIAL
-							await Promise.all(
-								muridAktif.map((m) =>
-									processAutoBilling(tx, m.id, jadwal.kelasId),
-								),
-							);
-						}
-
-						// Buat absensi OFF_SEMENTARA (read-only, tidak trigger billing)
-						if (muridOffSementara.length > 0) {
-							await tx.absensiMurid.createMany({
-								data: muridOffSementara.map((m) => ({
-									muridId: m.muridId,
-									sesiPertemuanKelasId: newSesi.id,
-									status: StatusAbsenMurid.OFF_SEMENTARA,
-								})),
-							});
-						}
 
 						return {
 							newSesiId: newSesi.id,
@@ -1485,65 +1426,48 @@ export const absenGuruRouter = createTRPCRouter({
 				)?.peran ??
 				"UTAMA";
 
-			const result = await db.$transaction(async (tx) => {
-				// Create Session
-				const newSesi = await tx.sesiPertemuanKelas.create({
-					data: {
-						kelasId: kelasId,
+			const result = await db.$transaction(
+				async (tx) => {
+					// Buat sesi lewat Core Service yang sama dengan jalur guru
+					// (validasi cabang, batas 24 sesi, dan Level Up di sesi 20)
+					const { sesi: newSesi } = await createSesiPertemuanCore(tx, {
+						kelasId,
 						ruangId: jadwal.ruangId,
-						tanggalWaktu: tanggalWaktu,
-						jadwalKelasId: jadwal.id, // Optional linkage
-					},
-				});
+						tanggalWaktu,
+						jadwalKelasId: jadwal.id,
+					});
 
-				// Create Attendance
-				const newAbsensi = await tx.absensiGuru.create({
-					data: {
-						guruId: guruId,
-						sesiPertemuanKelasId: newSesi.id,
-						status: status,
-						peran: resolvedPeranBaru,
-						isVerified: isVerified,
-						verifiedById: isVerified ? session.user.id : null,
-						createdAt: tanggalWaktu,
-					},
-				});
-
-				// === SERVICE LOGIC HANDLERS ===
-				// Hitung Total Sesi (Termasuk yang baru dibuat)
-				const totalSesi = await tx.sesiPertemuanKelas.count({
-					where: { kelasId: kelasId },
-				});
-
-				// Level Up (Sesi 20)
-				// Note: handleAutoLevelUp usually needs a full `jadwal` object with included relations.
-				// We need to fetch full jadwal or adjust the service.
-				// Let's create a 'mock' jadwal or fetch it properly if we want to support Level Up here.
-				// For safety/speed, let's re-fetch the full jadwal struct expected by service if needed.
-				// or just skip if it's too complex for "manual" entry?
-				// Plan said "Trigger handleAutoLevelUp... logic".
-				// Let's try to do it best effort.
-
-				if (totalSesi === 20) {
-					// We need full jadwal for auto level up
-					const fullJadwal = await tx.jadwalKelas.findUnique({
-						where: { id: jadwal.id },
-						include: {
-							kelas: {
-								include: {
-									jenisKelasRel: true,
-								},
-							},
+					// Absensi guru
+					const newAbsensi = await tx.absensiGuru.create({
+						data: {
+							guruId: guruId,
+							sesiPertemuanKelasId: newSesi.id,
+							status: status,
+							peran: resolvedPeranBaru,
+							isVerified: isVerified,
+							verifiedById: isVerified ? session.user.id : null,
+							createdAt: tanggalWaktu,
 						},
 					});
 
-					if (fullJadwal) {
-						await handleAutoLevelUp({ tx, jadwal: fullJadwal });
-					}
-				}
+					// Absensi murid default + tagihan otomatis (sama seperti guru)
+					await isiAbsensiMuridDefault(tx, {
+						sesiId: newSesi.id,
+						kelasId,
+						tanggalWaktu,
+					});
 
-				return newAbsensi;
-			});
+					// Admin tidak punya langkah "Selesaikan Absensi" → tandai selesai
+					// dan cek batas sesi (sesi 24 → kelas ditutup)
+					await selesaikanSesiPertemuan(tx, {
+						sesiId: newSesi.id,
+						kelasId,
+					});
+
+					return newAbsensi;
+				},
+				{ timeout: 120000 }, // Banyak murid → banyak tagihan otomatis
+			);
 
 			return result;
 		}),

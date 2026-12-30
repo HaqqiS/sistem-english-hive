@@ -32,7 +32,6 @@ interface UseKelasOptions {
 	onSuccessCreate?: (newKelas: TypeCreateKelas) => void;
 	onSuccessUpdate?: () => void;
 	onSuccessDelete?: () => void;
-	onSuccessUpLevel?: () => void;
 
 	// ID untuk query by ID
 	kelasId?: string;
@@ -225,22 +224,6 @@ export function useKelas(options?: UseKelasOptions) {
 		},
 	});
 
-	// UP LEVEL KELAS
-	const upLevelMutation = api.kelas.upLevelKelas.useMutation({
-		onSuccess: async () => {
-			// Invalidate relevant queries
-			await invalidateAll();
-			await apiUtils.pembayaran.getAllPaginated.invalidate();
-			await apiUtils.pembayaran.getTagihanJatuhTempo.invalidate();
-
-			toast.success("Kelas berhasil di-uplevel");
-			options?.onSuccessUpLevel?.();
-		},
-		onError: (error) => {
-			toast.error(`Gagal menguplevel Kelas: ${error.message}`);
-		},
-	});
-
 	// UPDATE STATUS ORDER BUKU
 	const updateStatusOrderBukuMutation =
 		api.kelas.updateStatusOrderBuku.useMutation({
@@ -298,11 +281,6 @@ export function useKelas(options?: UseKelasOptions) {
 				mutate: deleteMutation.mutate,
 				mutateAsync: deleteMutation.mutateAsync,
 				isPending: deleteMutation.isPending,
-			},
-			upLevel: {
-				mutate: upLevelMutation.mutate,
-				mutateAsync: upLevelMutation.mutateAsync,
-				isPending: upLevelMutation.isPending,
 			},
 			updateStatusOrderBuku: {
 				mutate: updateStatusOrderBukuMutation.mutate,

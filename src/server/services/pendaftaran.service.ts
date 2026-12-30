@@ -96,6 +96,7 @@ export const createPendaftaran = async ({
 			pendaftaranId: pendaftaran.id,
 			pembayaranKe: billInfo.pembayaranKe,
 			jumlahBayar: billInfo.totalTagihan,
+			jumlahPertemuan: billInfo.jumlahSesiDibayar,
 			jatuhTempo: dayjs(input.tanggalMulai).toDate(),
 			note: billInfo.note,
 		});
@@ -246,6 +247,7 @@ export const createBulkPendaftaran = async ({
 				pendaftaranId: pendaftaran.id,
 				pembayaranKe: billInfo.pembayaranKe,
 				jumlahBayar: billInfo.totalTagihan,
+				jumlahPertemuan: billInfo.jumlahSesiDibayar,
 				jatuhTempo: tglMulaiDate,
 				note: `${billInfo.note} (Bulk Reg)`,
 			});

@@ -152,6 +152,20 @@ export const columns = ({
 		),
 	},
 
+	// Jumlah Pertemuan (diisi admin saat melunasi)
+	{
+		id: "jumlahPertemuan",
+		header: "Pertemuan",
+		cell: ({ row }) => {
+			const n = row.original.jumlahPertemuan;
+			return n === null || n === undefined ? (
+				<span className="text-muted-foreground">-</span>
+			) : (
+				<span className="whitespace-nowrap">{n} sesi</span>
+			);
+		},
+	},
+
 	// Tanggal Jatuh Tempo & Bayar
 	{
 		id: "tanggal",

@@ -376,6 +376,10 @@ model Pembayaran {
   pembayaranKe       Int
   tanggalJatuhTempo  DateTime
   jumlahBayar        Int
+  // Jumlah pertemuan (kuota) yang didapat murid dari pembayaran ini. Diisi ADMIN saat
+  // melunasi, tidak dihitung dari harga kelas. Pada tagihan belum lunas hanya berupa
+  // saran awal (mis. 8) yang bisa diubah. Kuota murid = total nilai ini pada pembayaran LUNAS.
+  jumlahPertemuan    Int?
   tanggalBayar       DateTime?
   // Metode pembayaran saat dilunasi (null = belum lunas / data lama yang belum dicatat)
   metodeBayar        MetodeBayar?

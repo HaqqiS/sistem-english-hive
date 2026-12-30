@@ -522,6 +522,7 @@ export const pendaftaranKelasRouter = createTRPCRouter({
 								pendaftaranId: input.id,
 								pembayaranKe: infoTagihan.pembayaranKe,
 								jumlahBayar: infoTagihan.totalTagihan,
+								jumlahPertemuan: infoTagihan.jumlahSesiDibayar,
 								jatuhTempo: dayjs(input.tanggalMulai).toDate(),
 								note: infoTagihan.note,
 							});
@@ -679,6 +680,7 @@ export const pendaftaranKelasRouter = createTRPCRouter({
 									pendaftaranId: p.id,
 									pembayaranKe: infoTagihan.pembayaranKe,
 									jumlahBayar: infoTagihan.totalTagihan,
+									jumlahPertemuan: infoTagihan.jumlahSesiDibayar,
 									jatuhTempo: tanggalMulai
 										? dayjs(tanggalMulai).toDate()
 										: new Date(),

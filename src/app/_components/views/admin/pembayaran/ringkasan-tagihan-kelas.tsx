@@ -37,7 +37,11 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { METODE_BAYAR_OPTIONS } from "@/constants/pembayaran";
+import {
+	BATAS_SESI,
+	JUMLAH_PERTEMUAN_PER_BLOK,
+	METODE_BAYAR_OPTIONS,
+} from "@/constants/pembayaran";
 import { cn } from "@/lib/utils";
 import { api } from "@/trpc/react";
 import { formatDateToYYYYMMDD, formatDateWITA } from "@/utils/dateUtils";
@@ -69,6 +73,8 @@ type Item = {
 	// Info pelunasan (hanya bermakna jika lunas)
 	diskon: number;
 	metodeBayar: MetodeBayar | null;
+	/** Hanya SPP: jumlah pertemuan yang didapat siswa dari pembayaran ini. */
+	jumlahPertemuan?: number | null;
 };
 
 export default function RingkasanTagihanKelas({
@@ -93,6 +99,9 @@ export default function RingkasanTagihanKelas({
 	);
 	const [addJenis, setAddJenis] = useState<Jenis>("SPP");
 	const [addJudul, setAddJudul] = useState("");
+	const [addPertemuan, setAddPertemuan] = useState(
+		String(JUMLAH_PERTEMUAN_PER_BLOK),
+	);
 
 	// --- Dialog state: Edit Item ---
 	const [editItem, setEditItem] = useState<Item | null>(null);
@@ -100,6 +109,7 @@ export default function RingkasanTagihanKelas({
 	const [editTanggal, setEditTanggal] = useState("");
 	const [editDiskon, setEditDiskon] = useState("");
 	const [editMetode, setEditMetode] = useState<MetodeBayar | "">("");
+	const [editPertemuan, setEditPertemuan] = useState("");
 
 	// --- Dialog state: Hapus Item ---
 	const [deleteItem, setDeleteItem] = useState<Item | null>(null);
@@ -185,6 +195,21 @@ export default function RingkasanTagihanKelas({
 		);
 		setEditDiskon(item.diskon > 0 ? String(item.diskon) : "");
 		setEditMetode(item.metodeBayar ?? "");
+		setEditPertemuan(
+			item.jenis === "SPP"
+				? String(item.jumlahPertemuan ?? JUMLAH_PERTEMUAN_PER_BLOK)
+				: "",
+		);
+	};
+
+	/** Validasi jumlah pertemuan (dipakai tambah & edit SPP). Null = valid. */
+	const validasiPertemuan = (raw: string): string | null => {
+		if (raw.trim() === "") return "Jumlah pertemuan wajib diisi.";
+		const n = Number(raw);
+		if (!Number.isInteger(n) || n < 1)
+			return "Jumlah pertemuan minimal 1 (bilangan bulat).";
+		if (n > BATAS_SESI) return `Jumlah pertemuan maksimal ${BATAS_SESI}.`;
+		return null;
 	};
 
 	const handleSubmitAdd = () => {
@@ -200,9 +225,15 @@ export default function RingkasanTagihanKelas({
 				toast.error("Siswa ini belum memiliki pendaftaran kelas aktif.");
 				return;
 			}
+			const errPertemuan = validasiPertemuan(addPertemuan);
+			if (errPertemuan) {
+				toast.error(errPertemuan);
+				return;
+			}
 			createManualMutation.mutate({
 				pendaftaranKelasId: addForMurid.pendaftaranKelasId,
 				jumlahBayar: jumlah,
+				jumlahPertemuan: Number(addPertemuan),
 				tanggalBayar: addTanggal,
 			});
 		} else {
@@ -242,9 +273,21 @@ export default function RingkasanTagihanKelas({
 			editItem.lunas && editMetode !== "" ? editMetode : undefined;
 
 		if (editItem.jenis === "SPP") {
+			// Wajib untuk SPP yang sudah lunas; untuk yang belum lunas hanya saran awal
+			const errPertemuan = editItem.lunas
+				? validasiPertemuan(editPertemuan)
+				: editPertemuan.trim() !== ""
+					? validasiPertemuan(editPertemuan)
+					: null;
+			if (errPertemuan) {
+				toast.error(errPertemuan);
+				return;
+			}
 			updateSppMutation.mutate({
 				id: editItem.id,
 				jumlahBayar: jumlah,
+				jumlahPertemuan:
+					editPertemuan.trim() !== "" ? Number(editPertemuan) : undefined,
 				statusBayar: editItem.lunas
 					? StatusPembayaran.LUNAS
 					: StatusPembayaran.BELUM_LUNAS,
@@ -328,6 +371,7 @@ export default function RingkasanTagihanKelas({
 						lunas,
 						diskon: spp.diskon,
 						metodeBayar: spp.metodeBayar,
+						jumlahPertemuan: spp.jumlahPertemuan,
 					});
 				}}
 				onTambah={(murid) => {
@@ -340,6 +384,7 @@ export default function RingkasanTagihanKelas({
 					setAddTanggal(formatDateToYYYYMMDD(new Date()));
 					setAddJenis("SPP");
 					setAddJudul(JENIS_CONFIG.SPP.judulDefault);
+					setAddPertemuan(String(JUMLAH_PERTEMUAN_PER_BLOK));
 				}}
 				onBukaRincian={(muridId, jenis) => setRincian({ muridId, jenis })}
 			/>
@@ -492,6 +537,25 @@ export default function RingkasanTagihanKelas({
 								/>
 							</div>
 						)}
+						{addJenis === "SPP" && (
+							<div className="space-y-2">
+								<Label htmlFor="add-pertemuan">Jumlah Pertemuan</Label>
+								<Input
+									id="add-pertemuan"
+									type="number"
+									inputMode="numeric"
+									min={1}
+									max={BATAS_SESI}
+									value={addPertemuan}
+									onChange={(e) => setAddPertemuan(e.target.value)}
+									placeholder="Contoh: 8"
+								/>
+								<p className="text-muted-foreground text-xs">
+									Pertemuan yang didapat siswa dari pembayaran ini. Berkurang
+									saat guru mengabsen siswa.
+								</p>
+							</div>
+						)}
 					</div>
 					<DialogFooter>
 						<Button variant="outline" onClick={() => setAddForMurid(null)}>
@@ -538,6 +602,27 @@ export default function RingkasanTagihanKelas({
 									// Tanggal dilunaskan tidak boleh masa depan; jatuh tempo boleh
 									disableFuture={editItem.lunas}
 								/>
+							</div>
+						)}
+						{editItem?.jenis === "SPP" && (
+							<div className="space-y-2">
+								<Label htmlFor="edit-pertemuan">
+									Jumlah Pertemuan
+									{editItem.lunas ? "" : " (saran, bisa diubah saat melunasi)"}
+								</Label>
+								<Input
+									id="edit-pertemuan"
+									type="number"
+									inputMode="numeric"
+									min={1}
+									max={BATAS_SESI}
+									value={editPertemuan}
+									onChange={(e) => setEditPertemuan(e.target.value)}
+								/>
+								<p className="text-muted-foreground text-xs">
+									Pertemuan yang didapat siswa dari pembayaran ini. Berkurang
+									saat guru mengabsen siswa.
+								</p>
 							</div>
 						)}
 						{editItem?.lunas && (

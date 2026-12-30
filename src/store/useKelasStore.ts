@@ -3,7 +3,7 @@ import type { TypeHistoryGuruKelasByKelasId } from "@/types/historyGuruKelas.typ
 import type { TypeKelas } from "@/types/kelas.type";
 import type { PendaftaranKelasType } from "@/types/pendaftaranKelas.type";
 
-type DrawerType = "none" | "edit" | "tambah" | "upLevel";
+type DrawerType = "none" | "edit" | "tambah";
 
 interface KelasStore {
 	// Drawer management

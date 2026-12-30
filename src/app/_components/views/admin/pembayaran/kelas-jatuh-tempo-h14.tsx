@@ -37,6 +37,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { JUMLAH_PERTEMUAN_PER_BLOK } from "@/constants/pembayaran";
 import { useGlobalCabangStore } from "@/store/useGlobalCabangStore";
 import { api } from "@/trpc/react";
 import { formatDateWITA, TIMEZONE_BISNIS } from "@/utils/dateUtils";
@@ -69,6 +70,7 @@ export default function KelasJatuhTempoH14({
 			jenis: "SPP" | "BUKU" | "REGISTRASI";
 			label: string;
 			jumlah: number;
+			jumlahPertemuan?: number | null;
 		}[];
 	} | null>(null);
 
@@ -125,6 +127,7 @@ export default function KelasJatuhTempoH14({
 								tanggalBayar: result.tanggalBayar,
 								metodeBayar: result.metodeBayar,
 								diskon,
+								jumlahPertemuan: result.pertemuanById[item.id],
 							})
 						: markAsPaidMutation.mutateAsync({
 								id: item.id,
@@ -386,6 +389,10 @@ export default function KelasJatuhTempoH14({
 						id: t.id,
 						label: t.label,
 						jumlah: t.jumlah,
+						pertemuanDefault:
+							t.jenis === "SPP"
+								? (t.jumlahPertemuan ?? JUMLAH_PERTEMUAN_PER_BLOK)
+								: undefined,
 					})) ?? []
 				}
 				onConfirm={handleLunaskanSemua}

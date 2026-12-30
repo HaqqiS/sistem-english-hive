@@ -3,22 +3,20 @@ import {
 	type PrismaClient,
 	StatusMurid,
 	StatusOrderBuku,
-	StatusPembayaran,
 	StatusPendaftaran,
 	type TipeKelas,
 } from "@prisma/client";
 
 import { TRPCError } from "@trpc/server";
 import z from "zod";
-import { JUMLAH_PERTEMUAN_PER_BLOK } from "@/constants/pembayaran";
 import { syncStatusMuridBanyak } from "@/lib/sync-status-murid";
 import { UserRole } from "@/server/auth/type";
 import {
 	riwayatKohort,
 	terapkanKartuTerkini,
 } from "@/server/services/kartu-kelas.service";
-import { serverKelasSchema, upLevelKelasSchema } from "@/types/kelas.type";
-import dayjs from "@/utils/dateUtils";
+import { serverKelasSchema } from "@/types/kelas.type";
+import dayjs, { TIMEZONE_BISNIS } from "@/utils/dateUtils";
 import { cabangProtectedProcedure, createTRPCRouter } from "../trpc";
 
 export const kelasRouter = createTRPCRouter({
@@ -548,6 +546,7 @@ export const kelasRouter = createTRPCRouter({
 						statusKelas: input.statusKelas,
 					},
 				});
+
 				return kelas;
 			} catch (error) {
 				if (error instanceof Prisma.PrismaClientKnownRequestError) {
@@ -571,7 +570,7 @@ export const kelasRouter = createTRPCRouter({
 			try {
 				const oldKelas = await db.kelas.findUnique({
 					where: { id: input.id },
-					select: { hargaKelas: true, cabangId: true },
+					select: { hargaKelas: true, cabangId: true, statusKelas: true },
 				});
 
 				if (!oldKelas) {
@@ -599,31 +598,9 @@ export const kelasRouter = createTRPCRouter({
 					});
 				}
 
-				// 2. Cek apakah User mencoba mengubah harga?
-				if (input.hargaKelas !== oldKelas.hargaKelas) {
-					// 3. Cek apakah sudah ada transaksi (Pembayaran) atau Sesi yang berjalan
-					const hasPembayaran = await db.pembayaran.findFirst({
-						where: {
-							pendaftaranKelas: { kelasId: input.id },
-							statusBayar: StatusPembayaran.LUNAS,
-						},
-						select: { id: true, statusBayar: true }, // Cukup ambil ID untuk efisiensi
-					});
-
-					// Opsi tambahan: Cek apakah sudah ada sesi berjalan
-					const hasSesiPertemuan = await db.sesiPertemuanKelas.findFirst({
-						where: { kelasId: input.id },
-						select: { id: true },
-					});
-
-					if (hasPembayaran || hasSesiPertemuan) {
-						throw new TRPCError({
-							code: "PRECONDITION_FAILED", // 412 Precondition Failed
-							message:
-								"Tidak dapat mengubah harga kelas yang sudah memiliki riwayat transaksi atau sesi berjalan. Silakan buat kelas baru untuk harga baru.",
-						});
-					}
-				}
+				// Harga kelas boleh diubah kapan saja. Jumlah pertemuan (kuota) siswa
+				// ditetapkan admin saat melunasi, jadi tidak terpengaruh perubahan harga.
+				// Harga baru hanya dipakai untuk nominal tagihan yang dibuat setelahnya.
 				const kelas = await db.kelas.update({
 					where: { id: input.id },
 					data: {
@@ -638,6 +615,26 @@ export const kelasRouter = createTRPCRouter({
 						statusKelas: input.statusKelas,
 					},
 				});
+
+				// Admin mengaktifkan level berikutnya (LEVEL_UP → RUNNING): isi tanggal
+				// mulai guru yang masih kosong. Tanpa ini kelas tidak muncul di jadwal
+				// guru (filter mulaiPada <= hari ini). Bisa diubah lewat "Ganti Pengajar".
+				if (
+					oldKelas.statusKelas === "LEVEL_UP" &&
+					kelas.statusKelas === "RUNNING"
+				) {
+					await db.historyGuruKelas.updateMany({
+						where: {
+							kelasId: input.id,
+							statusGuru: "ACTIVE",
+							mulaiPada: null,
+						},
+						data: {
+							mulaiPada: dayjs().tz(TIMEZONE_BISNIS).format("YYYY-MM-DD"),
+						},
+					});
+				}
+
 				return kelas;
 			} catch (error) {
 				if (error instanceof Prisma.PrismaClientKnownRequestError) {
@@ -716,163 +713,6 @@ export const kelasRouter = createTRPCRouter({
 						throw new TRPCError({
 							code: "NOT_FOUND",
 							message: "Kelas tidak ditemukan.",
-						});
-					}
-				}
-				throw error;
-			}
-		}),
-
-	upLevelKelas: cabangProtectedProcedure
-		.input(upLevelKelasSchema)
-		.mutation(async ({ ctx, input }) => {
-			const { db, allowedCabangId } = ctx;
-			const {
-				oldKelasId,
-				newLevel,
-				newBulanTahunAjar,
-				newKodeKelas,
-				newTanggalMulai,
-				hargaKelas,
-			} = input;
-
-			try {
-				// 1. Ambil Data Kelas Lama
-				const oldKelas = await db.kelas.findUnique({
-					where: { id: oldKelasId },
-					include: { jenisKelasRel: true },
-				});
-
-				if (!oldKelas) {
-					throw new TRPCError({
-						code: "NOT_FOUND",
-						message: "Kelas lama tidak ditemukan.",
-					});
-				}
-
-				if (allowedCabangId && oldKelas.cabangId !== allowedCabangId) {
-					throw new TRPCError({
-						code: "FORBIDDEN",
-						message:
-							"Anda tidak berhak melakukan Up Level pada kelas cabang lain.",
-					});
-				}
-
-				// 2. Ambil Siswa AKTIF di Kelas Lama
-				const activeStudents = await db.pendaftaranKelas.findMany({
-					where: {
-						kelasId: oldKelasId,
-						status: StatusPendaftaran.AKTIF, // UPDATED: isAktif is deprecated
-					},
-				});
-
-				if (activeStudents.length === 0) {
-					throw new TRPCError({
-						code: "PRECONDITION_FAILED",
-						message: "Tidak ada siswa aktif di kelas ini untuk dinaikkan.",
-					});
-				}
-
-				// 3. Jalankan Transaksi
-				return await db.$transaction(
-					async (tx) => {
-						// A. Buat Kelas Baru (Salin data lama, override level & bulan)
-						// Status LEVEL_UP: kelas baru menunggu kelas lama selesai 24 sesi
-						const newKelas = await tx.kelas.create({
-							data: {
-								jenisKelasId: oldKelas.jenisKelasId,
-								// tipe: oldKelas.tipe, // Removed
-								grup: oldKelas.grup,
-								deskripsi: oldKelas.deskripsi,
-								cohortId: oldKelas.cohortId,
-								cabangId: oldKelas.cabangId,
-								// Override dengan input baru
-								hargaKelas: hargaKelas,
-								level: newLevel,
-								bulanTahunAjar: newBulanTahunAjar,
-								kodeKelas: newKodeKelas,
-								statusKelas: "LEVEL_UP",
-							},
-						});
-
-						// B. Non-aktifkan Pendaftaran di Kelas Lama
-						await tx.pendaftaranKelas.updateMany({
-							where: {
-								kelasId: oldKelasId,
-								status: StatusPendaftaran.AKTIF, // UPDATED: isAktif is deprecated
-							},
-							data: {
-								status: StatusPendaftaran.NON_AKTIF, // UPDATED: isAktif is deprecated
-							},
-						});
-
-						// C. Buat Pendaftaran Baru & Tagihan Awal untuk setiap siswa
-						const totalTagihan =
-							newKelas.hargaKelas * JUMLAH_PERTEMUAN_PER_BLOK;
-						const jatuhTempo = dayjs(newTanggalMulai).toDate();
-
-						// Kita harus loop karena createMany tidak mengembalikan ID yang dibutuhkan untuk relasi Pembayaran
-						for (const student of activeStudents) {
-							// C.1 Buat Pendaftaran Baru
-							const newPendaftaran = await tx.pendaftaranKelas.create({
-								data: {
-									muridId: student.muridId,
-									kelasId: newKelas.id,
-									tanggalMulai: newTanggalMulai,
-									status: StatusPendaftaran.AKTIF, // UPDATED: isAktif is deprecated. Using Enum.
-								},
-							});
-
-							// C.2 Buat Tagihan Awal (8 Pertemuan)
-							await tx.pembayaran.create({
-								data: {
-									pendaftaranKelasId: newPendaftaran.id,
-									pembayaranKe: 1,
-									jumlahBayar: totalTagihan,
-									tanggalJatuhTempo: jatuhTempo,
-									statusBayar: StatusPembayaran.BELUM_LUNAS,
-									note: `Tagihan Kenaikan Kelas (${JUMLAH_PERTEMUAN_PER_BLOK} Pertemuan)`,
-								},
-							});
-
-							// C.3 Buat Tagihan Buku (Jika setup harga > 0 di Master Jenis Kelas)
-							// Kita ambil harga buku dari jenis kelas yang sedang berjalan
-							const hargaBuku = oldKelas.jenisKelasRel?.hargaBuku ?? 0;
-							if (hargaBuku > 0) {
-								await tx.tagihanLain.create({
-									data: {
-										muridId: student.muridId,
-										kategori: "BUKU",
-										judul: `Buku ${oldKelas.jenisKelasRel?.nama} Level ${newLevel}`,
-										jumlah: hargaBuku,
-										status: StatusPembayaran.BELUM_LUNAS,
-										kelasId: newKelas.id,
-										deskripsi: "Belum Order",
-									},
-								});
-							}
-						}
-
-						// D. Samakan status murid (list murid) dengan status di kelas
-						await syncStatusMuridBanyak(
-							tx,
-							activeStudents.map((s) => s.muridId),
-						);
-
-						return {
-							newKelasId: newKelas.id,
-							movedStudentCount: activeStudents.length,
-						};
-					},
-					{ timeout: 30000 },
-				);
-			} catch (error) {
-				if (error instanceof Prisma.PrismaClientKnownRequestError) {
-					// P2002: Kode Kelas Baru bentrok
-					if (error.code === "P2002") {
-						throw new TRPCError({
-							code: "CONFLICT",
-							message: `Gagal Up Level: Kelas dengan kode "${newKodeKelas}" sudah ada.`,
 						});
 					}
 				}

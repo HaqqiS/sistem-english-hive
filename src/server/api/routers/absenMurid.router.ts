@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import z from "zod";
 import {
 	belumMulaiKelas,
-	handleClassCompletion,
+	selesaikanSesiPertemuan,
 } from "@/server/services/kelas.service";
 import { processAutoBilling } from "@/server/services/pembayaran.service";
 import dayjs from "@/utils/dateUtils";
@@ -325,23 +325,11 @@ export const absenMuridRouter = createTRPCRouter({
 
 			// Melakukan update dan pengecekan kelulusan dalam satu transaksi
 			return await db.$transaction(async (tx) => {
-				// 1. Update status sesi
-				await tx.sesiPertemuanKelas.update({
-					where: { id: input.sesiId },
-					data: { isSelesaiAbsen: true },
+				// Tandai selesai + cek batas sesi (sesi >= 24 → kelas ditutup)
+				const isFinished = await selesaikanSesiPertemuan(tx, {
+					sesiId: input.sesiId,
+					kelasId: sesi.kelasId,
 				});
-
-				// 2. Hitung total sesi yang sudah dijalani oleh kelas ini
-				const totalSesi = await tx.sesiPertemuanKelas.count({
-					where: { kelasId: sesi.kelasId },
-				});
-
-				// 3. Pemicu logika penutupan kelas (Jika sesi >= 24)
-				const isFinished = await handleClassCompletion(
-					tx,
-					sesi.kelasId,
-					totalSesi,
-				);
 
 				return { success: true, isFinished };
 			});

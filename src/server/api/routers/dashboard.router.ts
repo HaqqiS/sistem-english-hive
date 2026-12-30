@@ -978,6 +978,7 @@ export const dashboardRouter = createTRPCRouter({
 					select: {
 						id: true,
 						jumlahBayar: true,
+						jumlahPertemuan: true,
 						pembayaranKe: true,
 						sudahDiingatkan: true,
 						pendaftaranKelas: { select: { kelasId: true, muridId: true } },
@@ -1008,6 +1009,8 @@ export const dashboardRouter = createTRPCRouter({
 				jenis: "SPP" | "BUKU" | "REGISTRASI";
 				label: string;
 				jumlah: number;
+				/** Saran jumlah pertemuan (hanya SPP). */
+				jumlahPertemuan?: number | null;
 				sudahDiingatkan: boolean;
 			};
 			const semuaTagihanMap = new Map<string, SemuaTagihanItem[]>(); // key: kelasId::muridId
@@ -1020,6 +1023,7 @@ export const dashboardRouter = createTRPCRouter({
 					jenis: "SPP",
 					label: `SPP Ke-${p.pembayaranKe}`,
 					jumlah: p.jumlahBayar,
+					jumlahPertemuan: p.jumlahPertemuan,
 					sudahDiingatkan: p.sudahDiingatkan,
 				});
 				semuaTagihanMap.set(key, list);

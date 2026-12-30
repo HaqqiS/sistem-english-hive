@@ -1,7 +1,11 @@
 import { Prisma, type StatusAbsenMurid } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
 import z from "zod";
-import { createSesiPertemuanCore } from "@/server/services/kelas.service";
+import {
+	createSesiPertemuanCore,
+	isiAbsensiMuridDefault,
+	selesaikanSesiPertemuan,
+} from "@/server/services/kelas.service";
 import {
 	deleteSesiPertemuanSchema,
 	serverSesiPertemuanSchema,
@@ -218,15 +222,31 @@ export const sesiPertemuanRouter = createTRPCRouter({
 			}
 
 			try {
-				const result = await db.$transaction(async (tx) => {
-					const { sesi } = await createSesiPertemuanCore(tx, {
-						kelasId,
-						ruangId,
-						tanggalWaktu,
-						isTeacher: false, // Admin creation
-					});
-					return sesi;
-				});
+				const result = await db.$transaction(
+					async (tx) => {
+						const { sesi } = await createSesiPertemuanCore(tx, {
+							kelasId,
+							ruangId,
+							tanggalWaktu,
+							isTeacher: false, // Admin creation
+						});
+
+						// Mekanisme yang sama seperti sesi yang dimulai guru:
+						// absensi murid default (ALPA/OFF) + tagihan otomatis
+						await isiAbsensiMuridDefault(tx, {
+							sesiId: sesi.id,
+							kelasId,
+							tanggalWaktu,
+						});
+
+						// Admin tidak punya langkah "Selesaikan Absensi" → tandai selesai
+						// dan cek batas sesi (sesi 24 → kelas ditutup)
+						await selesaikanSesiPertemuan(tx, { sesiId: sesi.id, kelasId });
+
+						return sesi;
+					},
+					{ timeout: 120000 }, // Banyak murid → banyak tagihan otomatis
+				);
 
 				return result;
 			} catch (error) {

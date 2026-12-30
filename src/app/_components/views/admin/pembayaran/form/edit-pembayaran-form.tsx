@@ -12,6 +12,7 @@ import {
 	FormLabel,
 	FormMessage,
 } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
 import {
 	Select,
 	SelectContent,
@@ -20,7 +21,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { METODE_BAYAR_OPTIONS } from "@/constants/pembayaran";
+import { BATAS_SESI, METODE_BAYAR_OPTIONS } from "@/constants/pembayaran";
 import type { TypeClientUpdatePembayaranSchema } from "@/types/pembayaran.type"; // Updated import
 
 interface EditPembayaranFormProps {
@@ -95,6 +96,45 @@ export default function EditPembayaranForm({
 								onValueChange={field.onChange}
 							/>
 						</FormControl>
+						<FormMessage />
+					</FormItem>
+				)}
+			/>
+
+			{/* Jumlah Pertemuan — diisi admin, tidak dihitung dari nominal */}
+			<FormField
+				control={form.control}
+				name="jumlahPertemuan"
+				render={({ field }) => (
+					<FormItem>
+						<FormLabel>
+							Jumlah Pertemuan
+							{statusBayar === StatusPembayaran.LUNAS && (
+								<span className="text-destructive"> *</span>
+							)}
+						</FormLabel>
+						<FormControl>
+							<Input
+								type="number"
+								inputMode="numeric"
+								min={1}
+								max={BATAS_SESI}
+								placeholder="Contoh: 8"
+								name={field.name}
+								ref={field.ref}
+								onBlur={field.onBlur}
+								value={field.value ?? ""}
+								onChange={(e) =>
+									field.onChange(
+										e.target.value === "" ? undefined : e.target.value,
+									)
+								}
+							/>
+						</FormControl>
+						<p className="text-muted-foreground text-xs">
+							Pertemuan yang didapat siswa dari pembayaran ini. Berkurang saat
+							guru mengabsen siswa.
+						</p>
 						<FormMessage />
 					</FormItem>
 				)}

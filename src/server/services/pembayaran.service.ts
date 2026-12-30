@@ -83,12 +83,14 @@ export const calculateSisaPertemuan = async (
 	}
 
 	// 2. HITUNG KREDIT (Per-PendaftaranKelas) — hanya invoice kelas ini
+	// Kuota pertemuan = jumlah pertemuan yang DIISI ADMIN saat melunasi.
+	// Tidak ada konversi otomatis dari nominal/harga kelas.
 	const pembayaranLunas = await db.pembayaran.findMany({
 		where: {
 			pendaftaranKelasId: pendaftaranKelasId,
 			statusBayar: StatusPembayaran.LUNAS,
 		},
-		select: { jumlahBayar: true },
+		select: { jumlahBayar: true, jumlahPertemuan: true },
 	});
 
 	const totalUangMasuk = pembayaranLunas.reduce(
@@ -96,7 +98,17 @@ export const calculateSisaPertemuan = async (
 		0,
 	);
 
-	// 3. HITUNG DEBIT (Per-Kelas) — hanya sesi di kelas ini
+	// Pengaman data lama: pembayaran LUNAS tanpa jumlahPertemuan (seharusnya sudah
+	// terisi oleh migrasi) dihitung dengan rumus lama agar saldo tidak hilang.
+	const totalKuotaSesi = pembayaranLunas.reduce(
+		(acc, curr) =>
+			acc +
+			(curr.jumlahPertemuan ?? Math.floor(curr.jumlahBayar / hargaPerSesi)),
+		0,
+	);
+
+	// 3. HITUNG DEBIT (Per-Kelas) — pertemuan berkurang saat guru mengabsen murid
+	// (HADIR atau ALPA) di sesi kelas ini.
 	const totalTerpakai = await db.absensiMurid.count({
 		where: {
 			muridId: pendaftaran.muridId,
@@ -107,9 +119,7 @@ export const calculateSisaPertemuan = async (
 		},
 	});
 
-	// 4. Kalkulasi Sisa (Per-Kelas — tidak ada perlu "virtual" calculation)
-	// totalUangMasuk sudah terisolasi ke kelas ini, jadi langsung floor
-	const totalKuotaSesi = Math.floor(totalUangMasuk / hargaPerSesi);
+	// 4. Sisa pertemuan = kuota yang dibayar lunas - yang sudah terpakai
 	const sisaPertemuan = Math.max(0, totalKuotaSesi - totalTerpakai);
 
 	// 5. Cek Trigger Tagihan
@@ -118,21 +128,27 @@ export const calculateSisaPertemuan = async (
 
 	const allBills = await db.pembayaran.findMany({
 		where: { pendaftaranKelasId: pendaftaranKelasId },
-		select: { jumlahBayar: true, pembayaranKe: true, statusBayar: true },
+		select: {
+			jumlahBayar: true,
+			jumlahPertemuan: true,
+			pembayaranKe: true,
+			statusBayar: true,
+		},
 	});
 
 	// --- A. LOGIKA UTAMA: BERDASARKAN SALDO (Prepaid System) ---
-	const totalUangBelumLunas = allBills
-		.filter((b) => b.statusBayar !== StatusPembayaran.LUNAS)
-		.reduce((acc, curr) => acc + curr.jumlahBayar, 0);
-
-	// Potensi sisa jika semua tagihan yang belum lunas juga dibayar
-	const totalUangDitagihBerlaku = totalUangMasuk + totalUangBelumLunas;
-
-	const totalKapasitasDitagih = Math.floor(
-		totalUangDitagihBerlaku / hargaPerSesi,
+	const belumLunas = allBills.filter(
+		(b) => b.statusBayar !== StatusPembayaran.LUNAS,
 	);
-	const potensiSisa = totalKapasitasDitagih - totalTerpakai;
+
+	// Pertemuan yang akan didapat jika semua tagihan belum lunas juga dibayar.
+	// Tagihan belum lunas tanpa angka dianggap satu blok penuh.
+	const kuotaTagihanBelumLunas = belumLunas.reduce(
+		(acc, curr) => acc + (curr.jumlahPertemuan ?? paketPertemuan),
+		0,
+	);
+	// Potensi sisa jika semua tagihan yang belum lunas juga dibayar
+	const potensiSisa = totalKuotaSesi + kuotaTagihanBelumLunas - totalTerpakai;
 
 	// Trigger 1: Sisa Saldo Menipis
 	if (potensiSisa <= BATAS_SISA_UNTUK_TAGIHAN) {
@@ -257,6 +273,8 @@ export const generateTagihan = async (
 		pendaftaranId: string;
 		pembayaranKe: number;
 		jumlahBayar: number;
+		/** Saran jumlah pertemuan untuk tagihan ini (default 1 blok). Admin menetapkan angka final saat melunasi. */
+		jumlahPertemuan?: number;
 		jatuhTempo: Date;
 		note: string;
 	},
@@ -275,6 +293,7 @@ export const generateTagihan = async (
 			pendaftaranKelasId: params.pendaftaranId,
 			pembayaranKe: params.pembayaranKe,
 			jumlahBayar: params.jumlahBayar,
+			jumlahPertemuan: params.jumlahPertemuan ?? JUMLAH_PERTEMUAN_PER_BLOK,
 			tanggalJatuhTempo: params.jatuhTempo,
 			statusBayar: StatusPembayaran.BELUM_LUNAS,
 			note: params.note,

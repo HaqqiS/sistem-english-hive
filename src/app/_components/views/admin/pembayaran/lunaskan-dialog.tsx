@@ -14,9 +14,10 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { METODE_BAYAR_OPTIONS } from "@/constants/pembayaran";
+import { BATAS_SESI, METODE_BAYAR_OPTIONS } from "@/constants/pembayaran";
 import { cn } from "@/lib/utils";
 import { toRupiah } from "@/utils/toRupiah";
 
@@ -26,6 +27,12 @@ export type LunaskanItem = {
 	label: string;
 	/** Nominal tagihan penuh (tidak dikurangi diskon). */
 	jumlah: number;
+	/**
+	 * Isi HANYA untuk tagihan SPP. Menampilkan input "Jumlah Pertemuan" yang
+	 * wajib diisi admin; nilai ini hanya saran awal (bisa diubah).
+	 * Kosongkan (undefined) untuk tagihan lain (buku, registrasi, dll.).
+	 */
+	pertemuanDefault?: number;
 };
 
 export type LunaskanResult = {
@@ -34,6 +41,8 @@ export type LunaskanResult = {
 	tanggalBayar: string;
 	/** Diskon per id tagihan. Tagihan tanpa diskon bernilai 0. */
 	diskonById: Record<string, number>;
+	/** Jumlah pertemuan per id tagihan SPP (hanya item yang punya pertemuanDefault). */
+	pertemuanById: Record<string, number>;
 };
 
 interface LunaskanDialogProps {
@@ -75,6 +84,8 @@ export function LunaskanDialog({
 	const [metode, setMetode] = useState<MetodeBayar | "">("");
 	const [tanggal, setTanggal] = useState("");
 	const [diskon, setDiskon] = useState<Record<string, string>>({});
+	// Hanya menyimpan ketikan admin; selama belum diubah dipakai pertemuanDefault item.
+	const [pertemuan, setPertemuan] = useState<Record<string, string>>({});
 
 	// Reset setiap kali dialog dibuka
 	useEffect(() => {
@@ -82,8 +93,24 @@ export function LunaskanDialog({
 			setMetode("");
 			setTanggal("");
 			setDiskon({});
+			setPertemuan({});
 		}
 	}, [open]);
+
+	const pertemuanValue = (item: LunaskanItem): string =>
+		pertemuan[item.id] ??
+		(item.pertemuanDefault !== undefined ? String(item.pertemuanDefault) : "");
+
+	const pertemuanError = (item: LunaskanItem): string | null => {
+		if (item.pertemuanDefault === undefined) return null;
+		const raw = pertemuanValue(item);
+		if (raw === "") return "Jumlah pertemuan wajib diisi";
+		const n = Number(raw);
+		if (!Number.isInteger(n) || n < 1)
+			return "Minimal 1 pertemuan (bilangan bulat)";
+		if (n > BATAS_SESI) return `Maksimal ${BATAS_SESI} pertemuan`;
+		return null;
+	};
 
 	const diskonError = (item: LunaskanItem): string | null => {
 		const raw = diskon[item.id];
@@ -94,7 +121,10 @@ export function LunaskanDialog({
 		return null;
 	};
 
-	const adaError = items.some((i) => diskonError(i) !== null);
+	const adaError = items.some(
+		(i) => diskonError(i) !== null || pertemuanError(i) !== null,
+	);
+	const itemsSpp = items.filter((i) => i.pertemuanDefault !== undefined);
 	const bisaSubmit = metode !== "" && tanggal !== "" && !adaError && !isPending;
 
 	const handleSubmit = () => {
@@ -104,7 +134,16 @@ export function LunaskanDialog({
 			const raw = diskon[item.id];
 			diskonById[item.id] = raw ? Number(raw) : 0;
 		}
-		void onConfirm({ metodeBayar: metode, tanggalBayar: tanggal, diskonById });
+		const pertemuanById: Record<string, number> = {};
+		for (const item of itemsSpp) {
+			pertemuanById[item.id] = Number(pertemuanValue(item));
+		}
+		void onConfirm({
+			metodeBayar: metode,
+			tanggalBayar: tanggal,
+			diskonById,
+			pertemuanById,
+		});
 	};
 
 	const totalTagihan = items.reduce((a, b) => a + b.jumlah, 0);
@@ -184,6 +223,51 @@ export function LunaskanDialog({
 							disableFuture
 						/>
 					</div>
+
+					{/* Jumlah pertemuan (khusus SPP) — diisi admin, tidak dihitung otomatis */}
+					{itemsSpp.length > 0 && (
+						<div className="space-y-3">
+							<div>
+								<Label>
+									Jumlah Pertemuan <span className="text-destructive">*</span>
+								</Label>
+								<p className="text-muted-foreground text-xs">
+									Pertemuan yang didapat siswa dari pembayaran ini. Berkurang
+									saat guru mengabsen siswa.
+								</p>
+							</div>
+							<div className="space-y-3">
+								{itemsSpp.map((item) => {
+									const err = pertemuanError(item);
+									return (
+										<div key={item.id} className="space-y-1.5">
+											{itemsSpp.length > 1 && (
+												<span className="text-sm font-medium">
+													{item.label}
+												</span>
+											)}
+											<Input
+												type="number"
+												inputMode="numeric"
+												min={1}
+												max={BATAS_SESI}
+												placeholder="Contoh: 8"
+												value={pertemuanValue(item)}
+												aria-invalid={err !== null}
+												onChange={(e) =>
+													setPertemuan((prev) => ({
+														...prev,
+														[item.id]: e.target.value,
+													}))
+												}
+											/>
+											{err && <p className="text-destructive text-xs">{err}</p>}
+										</div>
+									);
+								})}
+							</div>
+						</div>
+					)}
 
 					{/* Diskon per tagihan */}
 					<div className="space-y-3">

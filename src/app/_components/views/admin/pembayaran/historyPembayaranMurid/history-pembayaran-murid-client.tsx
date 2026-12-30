@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { JUMLAH_PERTEMUAN_PER_BLOK } from "@/constants/pembayaran";
 import { usePembayaran } from "@/hooks/usePembayaran";
 import { useTagihanLain } from "@/hooks/useTagihanLain";
 import { useGlobalCabangStore } from "@/store/useGlobalCabangStore";
@@ -243,6 +244,7 @@ export default function HistoryPembayaranMuridClient() {
 					tanggalBayar: result.tanggalBayar,
 					metodeBayar: result.metodeBayar,
 					diskon,
+					jumlahPertemuan: result.pertemuanById[spp.id],
 				},
 				{ onSuccess },
 			);
@@ -268,6 +270,7 @@ export default function HistoryPembayaranMuridClient() {
 					id: item.id,
 					label: `${item.pendaftaranKelas.murid.namaLengkap} - SPP Ke-${item.pembayaranKe}`,
 					jumlah: item.jumlahBayar,
+					pertemuanDefault: item.jumlahPertemuan ?? JUMLAH_PERTEMUAN_PER_BLOK,
 				},
 			];
 		}

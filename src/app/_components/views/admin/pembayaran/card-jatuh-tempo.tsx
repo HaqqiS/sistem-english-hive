@@ -14,6 +14,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
+import { JUMLAH_PERTEMUAN_PER_BLOK } from "@/constants/pembayaran";
 import { usePembayaran } from "@/hooks/usePembayaran";
 import { cn } from "@/lib/utils";
 import { useGlobalCabangStore } from "@/store/useGlobalCabangStore";
@@ -82,6 +83,7 @@ export default function CardJatuhTempo({ className }: CardJatuhTempoProps) {
 				tanggalBayar: result.tanggalBayar,
 				metodeBayar: result.metodeBayar,
 				diskon: result.diskonById[itemToLunaskan.id] ?? 0,
+				jumlahPertemuan: result.pertemuanById[itemToLunaskan.id],
 				note: itemToLunaskan.note ?? undefined,
 			},
 			{ onSuccess: () => setItemToLunaskan(null) },
@@ -150,6 +152,8 @@ export default function CardJatuhTempo({ className }: CardJatuhTempoProps) {
 									id: itemToLunaskan.id,
 									label: `${itemToLunaskan.pendaftaranKelas.murid.namaLengkap} - SPP Ke-${itemToLunaskan.pembayaranKe}`,
 									jumlah: itemToLunaskan.jumlahBayar,
+									pertemuanDefault:
+										itemToLunaskan.jumlahPertemuan ?? JUMLAH_PERTEMUAN_PER_BLOK,
 								},
 							]
 						: []

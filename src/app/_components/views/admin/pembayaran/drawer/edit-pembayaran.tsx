@@ -27,6 +27,7 @@ export default function EditPembayaran() {
 					id: selectedPembayaran.id,
 					statusBayar: selectedPembayaran.statusBayar,
 					jumlahBayar: selectedPembayaran.jumlahBayar,
+					jumlahPertemuan: selectedPembayaran.jumlahPertemuan ?? undefined,
 					// Convert Date object to YYYY-MM-DD string for the form
 					tanggalBayar: selectedPembayaran.tanggalBayar
 						? formatDateToYYYYMMDD(selectedPembayaran.tanggalBayar)
@@ -43,6 +44,7 @@ export default function EditPembayaran() {
 			id: "",
 			statusBayar: "BELUM_LUNAS",
 			jumlahBayar: 0,
+			jumlahPertemuan: undefined,
 			tanggalBayar: undefined,
 			tanggalJatuhTempo: undefined,
 			note: "",
@@ -84,6 +86,14 @@ export default function EditPembayaran() {
 		if (sedangMelunasi && !data.metodeBayar) {
 			form.setError("metodeBayar", {
 				message: "Pilih metode pembayaran (Cash / Transfer / QRIS)",
+			});
+			return;
+		}
+
+		// Jumlah pertemuan wajib diisi admin saat melunasi (sama dengan aturan server)
+		if (sedangMelunasi && data.jumlahPertemuan === undefined) {
+			form.setError("jumlahPertemuan", {
+				message: "Isi jumlah pertemuan yang didapat siswa",
 			});
 			return;
 		}

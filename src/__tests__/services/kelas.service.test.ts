@@ -450,6 +450,25 @@ describe("Kelas Service", () => {
 			});
 		});
 
+		it("should NOT promote the next-level class to RUNNING (admin decides)", async () => {
+			resetMocks();
+			await handleClassCompletion(mockTx, "k-1", 24);
+
+			// Hanya kelas lama yang diubah → COMPLETED
+			expect(mockTx.kelas.update).toHaveBeenCalledTimes(1);
+			expect(mockTx.kelas.update).toHaveBeenCalledWith({
+				where: { id: "k-1" },
+				data: { statusKelas: "COMPLETED" },
+			});
+
+			// Tidak ada kelas lain yang dipromosikan ke RUNNING / dicari untuk diubah
+			expect(mockTx.kelas.updateMany).not.toHaveBeenCalled();
+			expect(mockTx.kelas.findMany).not.toHaveBeenCalled();
+
+			// Guru hanya di-INACTIVE-kan di kelas lama; mulaiPada kelas baru tidak diisi sistem
+			expect(mockTx.historyGuruKelas.updateMany).toHaveBeenCalledTimes(1);
+		});
+
 		it("should not complete class if sessions < 24", async () => {
 			resetMocks();
 			const result = await handleClassCompletion(mockTx, "k-1", 23);

@@ -28,7 +28,6 @@ import { downloadExcel } from "@/utils/exportUtils";
 import EditGuruKelas from "../drawers/edit-guru-kelas";
 import EditKelas from "../drawers/edit-kelas";
 import TambahProgramKelas from "../drawers/tambah-kelas";
-import UpLevelKelas from "../drawers/up-level-kelas";
 import { KelasListView } from "./kelas-list-view";
 
 export default function KelasTab() {
@@ -220,10 +219,6 @@ export default function KelasTab() {
 		}
 	};
 
-	const handleUpLevelClick = (item: TypeKelasWithSesiPertemuanCount) => {
-		openKelasDrawer("upLevel", item);
-	};
-
 	const handleDeleteClick = (item: TypeKelasWithSesiPertemuanCount) => {
 		setSelectedKelasToDelete(item);
 		setDeleteKelasDialogOpen(true);
@@ -288,7 +283,8 @@ export default function KelasTab() {
 		}
 	};
 
-	// Kelas Level Up yang TIDAK punya level berjalan (yatim); normalnya kosong.
+	// Kelas Level Up yang level sebelumnya sudah selesai: menunggu admin
+	// (Edit Data Kelas) menentukan kapan jadi RUNNING dan mengganti namanya.
 
 	const adaLevelUp = (dataKelasLevelUp?.length ?? 0) > 0;
 
@@ -464,8 +460,8 @@ export default function KelasTab() {
 					<TabsTrigger value="running" className="flex-1 min-w-[100px]">
 						Running ({dataKelasCount?.length ?? 0})
 					</TabsTrigger>
-					{/* Level berikutnya yang disiapkan kini tampil di dalam kartu kelas (Riwayat Level).
-					    Tab ini hanya muncul bila ada kelas Level Up yatim yang butuh perhatian. */}
+					{/* Level berikutnya yang sudah disiapkan sistem tampil di tab ini begitu level
+					    sebelumnya selesai. Admin yang menentukan kapan jadi RUNNING & mengganti nama. */}
 					{adaLevelUp && (
 						<TabsTrigger value="level-up" className="flex-1 min-w-[100px]">
 							Level Up ({dataKelasLevelUp?.length ?? 0})
@@ -487,7 +483,6 @@ export default function KelasTab() {
 						isLoading={isLoadingKelasCount}
 						onEditKelas={handleEditClickKelas}
 						onEditGuruKelas={handleEditClickGuruKelas}
-						onUpLevel={handleUpLevelClick}
 						onDelete={handleDeleteClick}
 						emptyMessage="Belum ada kelas berstatus Running."
 					/>
@@ -498,7 +493,6 @@ export default function KelasTab() {
 						isLoading={isLoadingKelasLevelUp}
 						onEditKelas={handleEditClickKelas}
 						onEditGuruKelas={handleEditClickGuruKelas}
-						onUpLevel={handleUpLevelClick}
 						onDelete={handleDeleteClick}
 						emptyMessage="Tidak ada kelas yang sedang menunggu level up."
 					/>
@@ -509,7 +503,6 @@ export default function KelasTab() {
 						isLoading={isLoadingKelasCompleted}
 						onEditKelas={handleEditClickKelas}
 						onEditGuruKelas={handleEditClickGuruKelas}
-						onUpLevel={handleUpLevelClick}
 						onDelete={handleDeleteClick}
 						emptyMessage="Belum ada kelas berstatus Completed."
 					/>
@@ -520,7 +513,6 @@ export default function KelasTab() {
 						isLoading={isLoadingKelasTrial}
 						onEditKelas={handleEditClickKelas}
 						onEditGuruKelas={handleEditClickGuruKelas}
-						onUpLevel={handleUpLevelClick}
 						onDelete={handleDeleteClick}
 						emptyMessage="Belum ada kelas berstatus Trial."
 					/>
@@ -531,7 +523,6 @@ export default function KelasTab() {
 						isLoading={isLoadingKelasWaiting}
 						onEditKelas={handleEditClickKelas}
 						onEditGuruKelas={handleEditClickGuruKelas}
-						onUpLevel={handleUpLevelClick}
 						onDelete={handleDeleteClick}
 						emptyMessage="Belum ada kelas berstatus Waiting."
 					/>
@@ -540,7 +531,6 @@ export default function KelasTab() {
 
 			<EditKelas />
 			<EditGuruKelas />
-			<UpLevelKelas />
 			<DeleteConfirmationDialog
 				isOpen={deleteKelasDialogOpen}
 				onOpenChange={setDeleteKelasDialogOpen}

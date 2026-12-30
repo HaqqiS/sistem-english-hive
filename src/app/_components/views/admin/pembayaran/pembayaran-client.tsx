@@ -22,7 +22,10 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { METODE_BAYAR_LABEL } from "@/constants/pembayaran";
+import {
+	JUMLAH_PERTEMUAN_PER_BLOK,
+	METODE_BAYAR_LABEL,
+} from "@/constants/pembayaran";
 import { useJenisKelas } from "@/hooks/useJenisKelas";
 import { useKelas } from "@/hooks/useKelas";
 import { usePembayaran } from "@/hooks/usePembayaran";
@@ -206,6 +209,7 @@ export default function PembayaranClient({
 				tanggalBayar: result.tanggalBayar,
 				metodeBayar: result.metodeBayar,
 				diskon: result.diskonById[itemToLunaskan.id] ?? 0,
+				jumlahPertemuan: result.pertemuanById[itemToLunaskan.id],
 			},
 			{ onSuccess: () => setItemToLunaskan(null) },
 		);
@@ -228,6 +232,7 @@ export default function PembayaranClient({
 				Cabang: item.pendaftaranKelas.Kelas.cabang.namaCabang,
 				"Pembayaran Ke": item.pembayaranKe,
 				"Jumlah (Rp)": item.jumlahBayar,
+				"Jumlah Pertemuan": item.jumlahPertemuan ?? "-",
 				Status: item.statusBayar === "LUNAS" ? "Lunas" : "Belum Lunas",
 				"Jatuh Tempo": formatDateToYYYYMMDD(item.tanggalJatuhTempo),
 				"Tanggal Bayar": item.tanggalBayar
@@ -721,6 +726,8 @@ export default function PembayaranClient({
 									id: itemToLunaskan.id,
 									label: `${itemToLunaskan.pendaftaranKelas.murid.namaLengkap} - SPP Ke-${itemToLunaskan.pembayaranKe}`,
 									jumlah: itemToLunaskan.jumlahBayar,
+									pertemuanDefault:
+										itemToLunaskan.jumlahPertemuan ?? JUMLAH_PERTEMUAN_PER_BLOK,
 								},
 							]
 						: []

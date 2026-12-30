@@ -1,6 +1,10 @@
 "use client";
 
-import type { KategoriTagihan } from "@prisma/client";
+import {
+	type KategoriTagihan,
+	type MetodeBayar,
+	StatusPembayaran,
+} from "@prisma/client";
 import { BookOpen, IdCard, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -17,6 +21,14 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
+import { METODE_BAYAR_OPTIONS } from "@/constants/pembayaran";
 import { api } from "@/trpc/react";
 
 interface TambahTagihanCepatProps {
@@ -58,6 +70,10 @@ export default function TambahTagihanCepat({
 		KATEGORI_CONFIG[kategori].judulDefault,
 	);
 	const [jumlah, setJumlah] = useState("");
+	const [status, setStatus] = useState<StatusPembayaran>(
+		StatusPembayaran.BELUM_LUNAS,
+	);
+	const [metode, setMetode] = useState<MetodeBayar | "">("");
 
 	const config = KATEGORI_CONFIG[kategori];
 	const Icon = config.icon;
@@ -70,6 +86,8 @@ export default function TambahTagihanCepat({
 			setOpen(false);
 			setJudul(config.judulDefault);
 			setJumlah("");
+			setStatus(StatusPembayaran.BELUM_LUNAS);
+			setMetode("");
 			await onSuccess?.();
 		},
 		onError: (err) => {
@@ -84,12 +102,20 @@ export default function TambahTagihanCepat({
 			return;
 		}
 
+		const langsungLunas = status === StatusPembayaran.LUNAS;
+		if (langsungLunas && metode === "") {
+			toast.error("Pilih metode pembayaran untuk tagihan yang langsung lunas");
+			return;
+		}
+
 		createMutation.mutate({
 			muridId,
 			kelasId,
 			kategori,
 			judul: judul.trim(),
 			jumlah: jumlahNum,
+			status,
+			metodeBayar: langsungLunas && metode !== "" ? metode : undefined,
 		});
 	};
 
@@ -132,6 +158,50 @@ export default function TambahTagihanCepat({
 							placeholder="Rp 50.000"
 						/>
 					</div>
+					<div className="space-y-2">
+						<Label htmlFor="status-bayar">Status Pembayaran</Label>
+						<Select
+							value={status}
+							onValueChange={(v) => {
+								setStatus(v as StatusPembayaran);
+								if (v !== StatusPembayaran.LUNAS) setMetode("");
+							}}
+						>
+							<SelectTrigger id="status-bayar" className="w-full">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value={StatusPembayaran.BELUM_LUNAS}>
+									Belum Lunas (tagihan)
+								</SelectItem>
+								<SelectItem value={StatusPembayaran.LUNAS}>
+									Sudah Lunas (langsung dibayar)
+								</SelectItem>
+							</SelectContent>
+						</Select>
+					</div>
+					{status === StatusPembayaran.LUNAS && (
+						<div className="space-y-2">
+							<Label htmlFor="metode-bayar">
+								Metode Pembayaran <span className="text-destructive">*</span>
+							</Label>
+							<Select
+								value={metode}
+								onValueChange={(v) => setMetode(v as MetodeBayar)}
+							>
+								<SelectTrigger id="metode-bayar" className="w-full">
+									<SelectValue placeholder="Pilih metode pembayaran" />
+								</SelectTrigger>
+								<SelectContent>
+									{METODE_BAYAR_OPTIONS.map((opt) => (
+										<SelectItem key={opt.value} value={opt.value}>
+											{opt.label}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
+					)}
 				</div>
 
 				<DialogFooter>

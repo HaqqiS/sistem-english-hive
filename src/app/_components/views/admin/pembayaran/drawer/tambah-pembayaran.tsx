@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { AddDrawer } from "@/app/_components/shared/add-drawer";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
+import { JUMLAH_PERTEMUAN_PER_BLOK } from "@/constants/pembayaran";
 import { usePembayaran } from "@/hooks/usePembayaran";
 import {
 	clientCreatePembayaranSchema,
@@ -22,6 +23,8 @@ export default function TambahPembayaran() {
 		defaultValues: {
 			pendaftaranKelasId: "",
 			jumlahBayar: 0,
+			jumlahPertemuan: JUMLAH_PERTEMUAN_PER_BLOK,
+			metodeBayar: undefined,
 			tanggalBayar: "",
 			pembayaranKe: undefined,
 			note: "",

@@ -33,6 +33,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { BATAS_SESI, METODE_BAYAR_OPTIONS } from "@/constants/pembayaran";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useMurid } from "@/hooks/useMurid"; // Hook baru untuk search murid
 import { usePendaftaranKelas } from "@/hooks/usePendaftaranKelas";
@@ -256,6 +257,70 @@ export default function PembayaranForm({ onSubmit }: PembayaranFormProps) {
 								}}
 							/>
 						</FormControl>
+						<FormMessage />
+					</FormItem>
+				)}
+			/>
+
+			{/* --- FORM FIELD: JUMLAH PERTEMUAN (diisi admin) --- */}
+			<FormField
+				control={form.control}
+				name="jumlahPertemuan"
+				render={({ field }) => (
+					<FormItem>
+						<FormLabel>
+							Jumlah Pertemuan <span className="text-destructive">*</span>
+						</FormLabel>
+						<FormControl>
+							<Input
+								type="number"
+								inputMode="numeric"
+								min={1}
+								max={BATAS_SESI}
+								placeholder="Contoh: 8"
+								name={field.name}
+								ref={field.ref}
+								onBlur={field.onBlur}
+								value={field.value ?? ""}
+								onChange={(e) =>
+									field.onChange(
+										e.target.value === "" ? undefined : e.target.value,
+									)
+								}
+							/>
+						</FormControl>
+						<p className="text-muted-foreground text-xs">
+							Pertemuan yang didapat siswa dari pembayaran ini. Berkurang saat
+							guru mengabsen siswa.
+						</p>
+						<FormMessage />
+					</FormItem>
+				)}
+			/>
+
+			{/* --- FORM FIELD: METODE PEMBAYARAN --- */}
+			<FormField
+				control={form.control}
+				name="metodeBayar"
+				render={({ field }) => (
+					<FormItem>
+						<FormLabel>
+							Metode Pembayaran <span className="text-destructive">*</span>
+						</FormLabel>
+						<Select onValueChange={field.onChange} value={field.value ?? ""}>
+							<FormControl>
+								<SelectTrigger className="w-full">
+									<SelectValue placeholder="Pilih metode pembayaran" />
+								</SelectTrigger>
+							</FormControl>
+							<SelectContent>
+								{METODE_BAYAR_OPTIONS.map((opt) => (
+									<SelectItem key={opt.value} value={opt.value}>
+										{opt.label}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
 						<FormMessage />
 					</FormItem>
 				)}

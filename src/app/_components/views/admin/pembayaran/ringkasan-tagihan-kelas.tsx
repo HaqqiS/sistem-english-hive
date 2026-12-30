@@ -102,6 +102,7 @@ export default function RingkasanTagihanKelas({
 	const [addPertemuan, setAddPertemuan] = useState(
 		String(JUMLAH_PERTEMUAN_PER_BLOK),
 	);
+	const [addMetode, setAddMetode] = useState<MetodeBayar | "">("");
 
 	// --- Dialog state: Edit Item ---
 	const [editItem, setEditItem] = useState<Item | null>(null);
@@ -219,6 +220,10 @@ export default function RingkasanTagihanKelas({
 			return;
 		}
 		if (!addForMurid) return;
+		if (addMetode === "") {
+			toast.error("Pilih metode pembayaran.");
+			return;
+		}
 
 		if (addJenis === "SPP") {
 			if (!addForMurid.pendaftaranKelasId) {
@@ -234,6 +239,7 @@ export default function RingkasanTagihanKelas({
 				pendaftaranKelasId: addForMurid.pendaftaranKelasId,
 				jumlahBayar: jumlah,
 				jumlahPertemuan: Number(addPertemuan),
+				metodeBayar: addMetode,
 				tanggalBayar: addTanggal,
 			});
 		} else {
@@ -251,6 +257,7 @@ export default function RingkasanTagihanKelas({
 				judul: addJudul.trim(),
 				jumlah,
 				status: StatusPembayaran.LUNAS,
+				metodeBayar: addMetode,
 			});
 		}
 	};
@@ -385,6 +392,7 @@ export default function RingkasanTagihanKelas({
 					setAddJenis("SPP");
 					setAddJudul(JENIS_CONFIG.SPP.judulDefault);
 					setAddPertemuan(String(JUMLAH_PERTEMUAN_PER_BLOK));
+					setAddMetode("");
 				}}
 				onBukaRincian={(muridId, jenis) => setRincian({ muridId, jenis })}
 			/>
@@ -525,6 +533,26 @@ export default function RingkasanTagihanKelas({
 								}
 								placeholder="Contoh: Rp 300.000"
 							/>
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor="add-metode">
+								Metode Pembayaran <span className="text-destructive">*</span>
+							</Label>
+							<Select
+								value={addMetode}
+								onValueChange={(v) => setAddMetode(v as MetodeBayar)}
+							>
+								<SelectTrigger id="add-metode" className="w-full">
+									<SelectValue placeholder="Pilih metode pembayaran" />
+								</SelectTrigger>
+								<SelectContent>
+									{METODE_BAYAR_OPTIONS.map((opt) => (
+										<SelectItem key={opt.value} value={opt.value}>
+											{opt.label}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
 						</div>
 						{addJenis === "SPP" && (
 							<div className="space-y-2">

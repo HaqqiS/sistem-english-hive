@@ -37,6 +37,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { METODE_BAYAR_OPTIONS } from "@/constants/pembayaran";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useMurid } from "@/hooks/useMurid";
 import { usePendaftaranKelas } from "@/hooks/usePendaftaranKelas";
@@ -76,6 +77,7 @@ export default function TambahTagihanLain({
 		},
 	});
 	const { setValue, watch } = form;
+	const watchStatus = watch("status");
 
 	// 1. STATE UNTUK SEARCH MURID
 	const [openCombobox, setOpenCombobox] = useState(false);
@@ -357,6 +359,75 @@ export default function TambahTagihanLain({
 							</FormItem>
 						)}
 					/>
+
+					{/* --- STATUS PEMBAYARAN + METODE --- */}
+					<FormField
+						control={form.control}
+						name="status"
+						render={({ field }) => (
+							<FormItem>
+								<FormLabel>Status Pembayaran</FormLabel>
+								<Select
+									onValueChange={(v) => {
+										field.onChange(v);
+										// Metode hanya berlaku untuk tagihan yang langsung lunas
+										if (v !== StatusPembayaran.LUNAS) {
+											setValue("metodeBayar", undefined);
+										}
+									}}
+									value={field.value}
+								>
+									<FormControl>
+										<SelectTrigger className="w-full">
+											<SelectValue />
+										</SelectTrigger>
+									</FormControl>
+									<SelectContent>
+										<SelectItem value={StatusPembayaran.BELUM_LUNAS}>
+											Belum Lunas (tagihan)
+										</SelectItem>
+										<SelectItem value={StatusPembayaran.LUNAS}>
+											Sudah Lunas (langsung dibayar)
+										</SelectItem>
+									</SelectContent>
+								</Select>
+								<FormMessage />
+							</FormItem>
+						)}
+					/>
+
+					{watchStatus === StatusPembayaran.LUNAS && (
+						<FormField
+							control={form.control}
+							name="metodeBayar"
+							render={({ field }) => (
+								<FormItem>
+									<FormLabel>
+										Metode Pembayaran{" "}
+										<span className="text-destructive">*</span>
+									</FormLabel>
+									<Select
+										onValueChange={field.onChange}
+										value={field.value ?? ""}
+									>
+										<FormControl>
+											<SelectTrigger className="w-full">
+												<SelectValue placeholder="Pilih metode pembayaran" />
+											</SelectTrigger>
+										</FormControl>
+										<SelectContent>
+											{METODE_BAYAR_OPTIONS.map((opt) => (
+												<SelectItem key={opt.value} value={opt.value}>
+													{opt.label}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+									<FormMessage />
+								</FormItem>
+							)}
+						/>
+					)}
 
 					{/* --- DESKRIPSI (OPTIONAL) --- */}
 					<FormField
